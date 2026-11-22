@@ -24,6 +24,11 @@
 	@hashed path /assets/*
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
 
+	# Everything else is index.html, which names the current build: without this, browsers guess a lifetime from
+	# Last-Modified and keep the previous build for hours after a deploy
+	@html not path /assets/*
+	header @html Cache-Control "no-cache"
+
 	# Security headers (HSTS is set at the TLS terminator)
 	header {
 		X-Frame-Options "DENY"
