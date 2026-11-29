@@ -48,6 +48,7 @@ export * from "./search";
 export * from "./settings";
 export * from "./state";
 export * from "./priority";
+export * from "./work-item-property";
 export * from "./stickies";
 export * from "./timezone";
 export * from "./users";
