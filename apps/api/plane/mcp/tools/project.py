@@ -102,6 +102,65 @@ def update_features(ctx, args):
     return get_features(ctx, args)
 
 
+def _rows(data):
+    return data.get("results", []) if isinstance(data, dict) else data or []
+
+
+def provision(ctx, args):
+    """A project ready for work in one call: made unless its identifier exists, then given the template's
+    features, labels and members it lacks. Running it again adds only what is still missing."""
+    identifier = args["identifier"].strip().upper()
+    projects = _rows(api(ctx, "GET", f"workspaces/{ctx.slug}/projects/", {"per_page": 100}))
+    project = next((p for p in projects if str(p.get("identifier", "")).upper() == identifier), None)
+    template = (
+        api(ctx, "GET", _path(ctx, {"project_id": args["template_project_id"]}))
+        if args.get("template_project_id")
+        else None
+    )
+    created = project is None
+    if created:
+        if not args.get("name"):
+            raise ToolError("project provision needs a name for a project it makes")
+        body = {**_body(args), "identifier": identifier}
+        if template and template.get("project_lead") and not body.get("project_lead"):
+            body["project_lead"] = template["project_lead"]
+        project = api(ctx, "POST", f"workspaces/{ctx.slug}/projects/", body=body)
+    done = {"project": project, "created": created, "features": [], "labels_added": [], "members_added": []}
+    if not template:
+        return done
+    path = {"project_id": project["id"]}
+
+    features = {f: template[f] for f in FEATURES.values() if f and template.get(f) and not project.get(f)}
+    if features:
+        api(ctx, "PATCH", _path(ctx, path), body=features)
+        done["features"] = sorted(features)
+
+    have = {label["name"].casefold(): label["id"] for label in _rows(api(ctx, "GET", _path(ctx, path, "labels/")))}
+    wanted = _rows(api(ctx, "GET", _path(ctx, {"project_id": template["id"]}, "labels/"), {"per_page": 100}))
+    names = {label["id"]: label["name"] for label in wanted}
+    for label in sorted(wanted, key=lambda row: bool(row.get("parent"))):  # parents first
+        if label["name"].casefold() in have:
+            continue
+        body = {"name": label["name"], "color": label.get("color") or "#6B7280"}
+        if label.get("description"):
+            body["description"] = label["description"]
+        parent = names.get(label.get("parent"))
+        if parent and parent.casefold() in have:
+            body["parent"] = have[parent.casefold()]
+        have[label["name"].casefold()] = api(ctx, "POST", _path(ctx, path, "labels/"), body=body)["id"]
+        done["labels_added"].append(label["name"])
+
+    roles = {str(m["id"]): m.get("role") for m in _rows(api(ctx, "GET", f"workspaces/{ctx.slug}/members/"))}
+    present = {str(m["id"]) for m in _rows(api(ctx, "GET", _path(ctx, path, "members/")))}
+    for member in _rows(api(ctx, "GET", _path(ctx, {"project_id": template["id"]}, "members/"))):
+        member_id = str(member["id"])
+        if member_id in present or roles.get(member_id) not in (5, 15, 20):
+            continue
+        api(ctx, "POST", _path(ctx, path, "members/"), body={"member": member_id, "role": roles[member_id]})
+        done["members_added"].append(member.get("display_name") or member_id)
+    return done
+
+
 DESCRIPTION = """Projects in the workspace.
 
 Actions:
@@ -115,10 +174,13 @@ Actions:
   worklog_summary -- not available on this Plane yet;
   get_features (project_id) -- modules, cycles, views, pages, intakes and epics, plus the toggles this Plane does not
       have (always false);
-  update_features (project_id; any of modules, cycles, views, pages, intakes, epics as booleans).
+  update_features (project_id; any of modules, cycles, views, pages, intakes, epics as booleans);
+  provision (identifier; name for a new project; optional template_project_id and create's fields) -- makes the
+      project unless that identifier exists, then adds the template's features, labels and members it lacks, so a
+      new area is ready for work in one call; running it again adds only what is missing.
 
-identifier is the work item prefix, such as ENG. network is 0 for secret, 2 for public. project_lead and
-default_assignee are member ids from `member list_workspace`."""
+identifier is the work item prefix, such as ENG; project_id and template_project_id also take it. network is 0
+for secret, 2 for public. project_lead and default_assignee are member ids from `member list_workspace`."""
 
 Tool(
     "project",
@@ -151,6 +213,7 @@ Tool(
         "project_id": text(),
         "project_lead": text(),
         "project_updates": optional("boolean"),
+        "template_project_id": text(),
         "timezone": text(),
         "views": optional("boolean"),
         "workflows": optional("boolean"),
@@ -167,5 +230,6 @@ Tool(
         "worklog_summary": (("project_id",), None),
         "get_features": (("project_id",), get_features),
         "update_features": (("project_id",), update_features),
+        "provision": (("identifier",), provision),
     },
 )

@@ -4,7 +4,8 @@ Connects an agent harness's stdio MCP client to Plane's `/mcp` as one agent sess
 starts it as its `plane` MCP server; it registers a session with the harness bot's key and forwards every MCP
 message to `/mcp` with the session's own token, so every write in Plane names the session that made it. It beats
 every five minutes and ends the session when the harness closes its input. If registration fails, it acts as the bot
-itself, so the tools keep working.
+itself, so the tools keep working, and registers again soon. A message Plane could not take (the connection refused
+or reset, 502 to 504 during a deploy) is tried again for about 15 seconds; the error after that names the cause.
 
 Standard-library Python 3.9 or later; nothing to install.
 
@@ -25,6 +26,15 @@ the `plane` MCP server at the bridge:
     "PLANE_BOT_KEY_FILE": "~/.config/plane/claude-bot-key"
   }
 }
+```
+
+When Plane is reached through something that may be down when the harness starts, such as a credential proxy's
+tunnel, start `plane-mcp` instead: it waits for `PLANE_MCP_WAIT_URL` with backoff (about 25 seconds) and runs the
+bridge under `PLANE_MCP_WRAPPER`, or says in one line what did not answer.
+
+```json
+"command": "/path/to/plane/tools/mcp-bridge/plane-mcp",
+"env": {"PLANE_MCP_WAIT_URL": "http://127.0.0.1:8200/health", "PLANE_MCP_WRAPPER": "proxy-run", "...": "..."}
 ```
 
 Claude Code gives the bridge `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PROJECT_DIR` and `AI_AGENT`, so the session is

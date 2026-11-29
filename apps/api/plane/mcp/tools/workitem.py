@@ -5,7 +5,20 @@
 import html
 import re
 
-from plane.mcp.tools import Tool, ToolError, api, integer, keep, number, optional, split_ids, string_list, text
+from plane.mcp.tools import (
+    Tool,
+    ToolError,
+    api,
+    batch,
+    create_once,
+    integer,
+    keep,
+    number,
+    optional,
+    split_ids,
+    string_list,
+    text,
+)
 
 PQL_HELP = (
     'Optional PQL filter, for example `priority = "urgent" AND assignee = currentUser()` or '
@@ -95,7 +108,8 @@ def _gated(body, result):
 
 def create(ctx, args):
     body = _body(args)
-    return _gated(body, api(ctx, "POST", _items(ctx, args), body=body))
+    result = create_once(ctx, _items(ctx, args), body)
+    return result if result.get("existing") else _gated(body, result)
 
 
 def update(ctx, args):
@@ -147,7 +161,13 @@ Actions:
   delete (project_id, workitem_id);
   archive -- not available on this Plane yet;
   manage_assignee (project_id, workitem_id; add_user_id and/or remove_user_id, one id or several separated by commas);
-  manage_label (project_id, workitem_id; add_label_id and/or remove_label_id, likewise).
+  manage_label (project_id, workitem_id; add_label_id and/or remove_label_id, likewise);
+  batch_create (items: up to 100 objects with create's fields) and batch_update (items: up to 100 objects with
+      workitem_id and the fields to change) -- the call's other arguments, such as project_id, apply to every item;
+      the answer has a result per item.
+
+A work item can be named by its key (ENG-42) wherever workitem_id or parent is asked, and a project by its identifier
+(ENG) wherever project_id is; project_id then comes from the key.
 
 priority is a level (urgent, high, medium, low, none) or the name of one of the workspace's priorities
 (`priority list`). assignees, labels, state, parent and type_id take UUIDs.
@@ -156,7 +176,7 @@ A bot cannot close work: a move into a completed state lands in the project's Re
 description_stripped is plain text, wrapped into paragraphs; description_html wins if both are given.
 On update an empty string leaves a field alone; assignees=[] or labels=[] clear the list; start_date=null or
 target_date=null clear the date.
-A create with external_source and external_id answers 409 with the existing item's id if that pair already exists.
+A create whose external_source and external_id already exist returns that item, marked "existing": true.
 count groups by state_id, state__group, priority, project_id, type_id, labels__id, assignees__id,
     issue_module__module_id, cycle_id, created_by, target_date or start_date."""
 
@@ -168,6 +188,7 @@ Tool(
         "add_user_id": text(),
         "archive": optional("boolean"),
         "assignees": string_list(),
+        "items": {"anyOf": [{"items": {"type": "object"}, "type": "array"}, {"type": "null"}], "default": None},
         "cursor": text(),
         "description_html": text(),
         "description_stripped": text(),
@@ -212,5 +233,7 @@ Tool(
         "archive": (("project_id", "workitem_id"), None),
         "manage_assignee": (("project_id", "workitem_id"), manage_assignee),
         "manage_label": (("project_id", "workitem_id"), manage_label),
+        "batch_create": (("items",), batch("workitem", "create", "work item")),
+        "batch_update": (("items",), batch("workitem", "update", "work item")),
     },
 )

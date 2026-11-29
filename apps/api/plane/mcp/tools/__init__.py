@@ -4,6 +4,7 @@
 
 """The tool registry: names, argument schemas and per-action handlers."""
 
+import difflib
 import re
 
 from plane.mcp.dispatch import call
@@ -30,6 +31,36 @@ def paging(args):
 def split_ids(value):
     """One id or several, separated by commas or spaces."""
     return [part for part in re.split(r"[\s,]+", value or "") if part]
+
+
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+KEY = re.compile(r"([A-Za-z][A-Za-z0-9]*)-(\d+)")
+
+# Argument names agents reach for, and the argument each means. One applies only where the tool has no argument
+# of that name; workitem_identifier is understood by every tool that takes a workitem_id.
+ALIASES = {
+    "identifier": "workitem_identifier",
+    "issue_identifier": "workitem_identifier",
+    "work_item_identifier": "workitem_identifier",
+    "workitem_key": "workitem_identifier",
+    "key": "workitem_identifier",
+    "issue_id": "workitem_id",
+    "work_item_id": "workitem_id",
+    "project_identifier": "project_id",
+    "project_key": "project_id",
+    "limit": "per_page",
+    "page_size": "per_page",
+}
+
+
+def is_uuid(value):
+    return bool(value) and UUID.fullmatch(str(value)) is not None
+
+
+def work_item_key(value):
+    """ENG-42 as (ENG, 42) in upper case, or None."""
+    match = KEY.fullmatch(str(value or "").strip())
+    return (match.group(1).upper(), int(match.group(2))) if match else None
 
 
 def text(default=""):
@@ -74,29 +105,185 @@ class Tool:
         return {"name": self.name, "description": self.description, "inputSchema": self.input_schema}
 
     def run(self, ctx, arguments):
-        arguments = dict(arguments or {})
-        unknown = set(arguments) - set(self.input_schema["properties"])
-        if unknown:
-            raise ToolError(f"Unknown argument(s) for {self.name}: {', '.join(sorted(unknown))}")
-        action = arguments.pop("action", None) if self.action_param else "read"
+        props = self.input_schema["properties"]
+        arguments = self._aliased(dict(arguments or {}))
+        action = arguments.get("action") if self.action_param else "read"
         if action not in self.actions:
             raise ToolError(f"action must be one of: {', '.join(self.actions)}")
         required, handler = self.actions[action]
         if handler is None:
             raise ToolError(NOT_HERE.format(tool=self.name, action=action))
+        if "workitem_id" in props and "workitem_id" in required:
+            resolve_work_item(ctx, arguments, keep_key="workitem_identifier" in props)
+        elif "workitem_identifier" not in props:
+            arguments.pop("workitem_identifier", None)
+        for name in ("project_id", "template_project_id"):
+            if name in props and arguments.get(name) and not is_uuid(arguments[name]):
+                arguments[name] = resolve_project(ctx, arguments[name])
+        if "parent" in props and work_item_key(arguments.get("parent")):
+            arguments["parent"] = api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/{arguments['parent']}/")["id"]
+        unknown = set(arguments) - set(props)
+        if unknown:
+            raise ToolError(f"Unknown argument(s) for {self.name}: {', '.join(sorted(unknown))}")
+        arguments.pop("action", None)
         missing = [name for name in required if arguments.get(name) in (None, "", [])]
         if missing:
             raise ToolError(f"{self.name} {action} needs: {', '.join(missing)}")
         return handler(ctx, arguments)
+
+    def _aliased(self, arguments):
+        props = self.input_schema["properties"]
+        for name in list(arguments):
+            target = ALIASES.get(name)
+            if name in props or target is None:
+                continue
+            value = arguments.pop(name)
+            if target in props or target == "workitem_identifier":
+                arguments.setdefault(target, value)
+                if arguments[target] in (None, ""):
+                    arguments[target] = value
+            else:
+                arguments[name] = value  # still unknown, and reported as such
+        return arguments
+
+
+BATCH_LIMIT = 100
+
+
+def batch(tool, action, noun):
+    """A handler that runs one action of a tool once per entry of ``items``, each with its own result: the
+    call's other arguments apply to every entry, and an entry's own win."""
+
+    def run(ctx, args):
+        items = args.get("items")
+        if not isinstance(items, list) or not items:
+            raise ToolError(f"items is a list of objects, one per {noun}")
+        if len(items) > BATCH_LIMIT:
+            raise ToolError(f"At most {BATCH_LIMIT} {noun}s per call; split the list")
+        shared = {k: v for k, v in args.items() if k != "items" and v not in (None, "", [])}
+        results = []
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                results.append({"index": index, "ok": False, "error": f"entry {index} is not an object"})
+                continue
+            try:
+                data = REGISTRY[tool].run(ctx, {**shared, **item, "action": action})
+            except ToolError as error:
+                results.append({"index": index, "ok": False, "error": str(error)})
+                continue
+            data = data if isinstance(data, dict) else {}
+            brief = {k: data[k] for k in ("id", "sequence_id", "name", "existing") if k in data}
+            results.append({"index": index, "ok": True, **brief})
+        done = sum(1 for row in results if row["ok"])
+        return {"done": done, "failed": len(results) - done, "results": results}
+
+    return run
+
+
+def create_once(ctx, path, body, readable=lambda data: data):
+    """POST that returns what already exists, marked existing, when its external_source and external_id do."""
+    result = call(ctx, "POST", path, body=body)
+    if result.status == 409 and isinstance(result.data, dict) and result.data.get("id"):
+        return {**readable(api(ctx, "GET", f"{path}{result.data['id']}/")), "existing": True}
+    if not result.ok:
+        raise ToolError(failure(result))
+    return readable(result.data)
+
+
+def resolve_work_item(ctx, arguments, keep_key):
+    """A work item named by its key (ENG-42) in workitem_id or workitem_identifier becomes its id, and fills in
+    project_id when that is missing."""
+    key = arguments.get("workitem_id") if work_item_key(arguments.get("workitem_id")) else None
+    if not arguments.get("workitem_id"):
+        key = arguments.get("workitem_identifier")
+    if not keep_key:
+        arguments.pop("workitem_identifier", None)
+    if not key:
+        return
+    if not work_item_key(key):
+        raise ToolError(f"{key} is not a work item key such as ENG-42")
+    item = api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/{str(key).strip().upper()}/")
+    arguments["workitem_id"] = item["id"]
+    if not arguments.get("project_id"):
+        arguments["project_id"] = item.get("project_id") or item.get("project")
+
+
+def resolve_project(ctx, name):
+    """A project named by its identifier (INFRA) or its name, as its id."""
+    wanted = str(name).strip()
+    projects = api(ctx, "GET", f"workspaces/{ctx.slug}/projects/", {"per_page": 100})
+    projects = projects.get("results", projects) if isinstance(projects, dict) else projects
+    for row in projects or []:
+        if (
+            wanted.upper() == str(row.get("identifier", "")).upper()
+            or wanted.casefold() == str(row.get("name", "")).casefold()
+        ):
+            return row["id"]
+    raise ToolError(f"No project with the identifier or name {wanted!r}: `project list` shows them")
 
 
 def api(ctx, method, path, query=None, body=None):
     """A public API call whose failure becomes a tool error carrying the API's own message."""
     result = call(ctx, method, path, query=query, body=body)
     if not result.ok:
-        detail = result.data if result.data is not None else ""
-        raise ToolError(f"Plane answered {result.status}: {detail}")
+        raise ToolError(failure(result, query))
     return result.data if result.data is not None else {"ok": True}
+
+
+def failure(result, query=None):
+    error = result.data.get("pql") if isinstance(result.data, dict) else None
+    if result.status == 400 and isinstance(error, dict) and (query or {}).get("pql"):
+        fixed = corrected_pql(query["pql"], error)
+        hint = f"\nCorrected query: {fixed}" if fixed else ""
+        return f"PQL error: {error.get('message')}{hint}\nThe syntax is in `get_pql_reference`."
+    detail = result.data if result.data is not None else ""
+    return f"Plane answered {result.status}: {detail}"
+
+
+# Field names agents write that PQL calls otherwise
+PQL_FIELDS = {
+    "name": "title",
+    "status": "state",
+    "assignees": "assignee",
+    "labels": "label",
+    "due": "dueDate",
+    "key": "id",
+    "identifier": "id",
+    "created": "createdAt",
+    "updated": "updatedAt",
+}
+
+
+def corrected_pql(text, error):
+    """The query with the reported mistake fixed (a bare text value quoted, an unknown field renamed), then every
+    further bare value; None when the mistake is not one of those."""
+    from plane.utils.pql import PQLError, parse
+    from plane.utils.pql.compiler import FIELD_NAMES
+
+    fixed = text
+    for _ in range(10):
+        code, position = error.get("code"), error.get("position")
+        word = re.match(r"[A-Za-z_][\w.-]*", fixed[position:]) if isinstance(position, int) else None
+        if word is None:
+            return None
+        bare = word.group(0)
+        if code == "unquoted_value":
+            replacement = f'"{bare}"'
+        elif code == "unknown_field":
+            lowered = {name.lower(): name for name in FIELD_NAMES}
+            close = difflib.get_close_matches(bare.lower(), list(lowered), n=1, cutoff=0.6)
+            replacement = PQL_FIELDS.get(bare.lower()) or (lowered[close[0]] if close else None)
+            if not replacement:
+                return None
+        else:
+            return None if fixed == text else fixed
+        fixed = fixed[:position] + replacement + fixed[position + len(bare) :]
+        try:
+            parse(fixed)
+            return fixed
+        except PQLError as again:
+            error = again.as_dict()
+    return None
 
 
 # The tool modules register themselves on import

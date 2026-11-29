@@ -31,6 +31,26 @@ from concurrent.futures import ThreadPoolExecutor
 HEARTBEAT_SECONDS = 300
 TIMEOUT_SECONDS = 120
 WORKERS = 4
+# Waits before each further try of a message Plane could not take (refused, reset, 502 to 504): about 15 s in all.
+# A timeout is not tried again, since Plane may have done the work.
+RETRY_DELAYS = (1, 2, 4, 8)
+RETRY_STATUSES = (502, 503, 504)
+# Waits between registration attempts after one failed; then every minute.
+REGISTER_DELAYS = (5, 10, 20, 40)
+
+
+class Unreachable(Exception):
+    """Plane, or the proxy in front of it, took no request: the message says why."""
+
+
+def cause_of(error):
+    reason = getattr(error, "reason", error)
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    if isinstance(reason, ConnectionRefusedError) and proxy:
+        return "the proxy at %s refused the connection (is its tunnel up?)" % proxy
+    if isinstance(reason, ConnectionRefusedError):
+        return "Plane refused the connection"
+    return "no connection to Plane (%s)" % reason
 
 
 def log(message):
@@ -116,12 +136,19 @@ class Plane:
                 return error.code, (json.loads(raw) if raw else None)
             except ValueError:
                 return error.code, None
+        except (urllib.error.URLError, ConnectionError) as error:
+            if isinstance(getattr(error, "reason", None), (TimeoutError, socket.timeout)):
+                raise
+            raise Unreachable(cause_of(error))
 
     def register(self, who):
-        status, data = self.request("POST", "/api/v1/workspaces/%s/agent-sessions/" % self.workspace, who)
+        try:
+            status, data = self.request("POST", "/api/v1/workspaces/%s/agent-sessions/" % self.workspace, who)
+        except Unreachable as error:
+            status, data = str(error), {}
         if status not in (200, 201) or not isinstance(data, dict) or not data.get("token"):
             log(
-                "could not register a session (%s %s); acting as the bot itself"
+                "could not register a session (%s %s); acting as the bot itself and trying again"
                 % (status, (data or {}).get("error", ""))
             )
             with self.lock:
@@ -137,21 +164,27 @@ class Plane:
             session_id, token = self.session_id, self.token
         if not session_id:
             return None
-        status, _ = self.request(
-            "POST", "/api/v1/workspaces/%s/agent-sessions/%s/heartbeat/" % (self.workspace, session_id), {}, token
-        )
+        try:
+            status, _ = self.request(
+                "POST", "/api/v1/workspaces/%s/agent-sessions/%s/heartbeat/" % (self.workspace, session_id), {}, token
+            )
+        except Unreachable:
+            return None
         return status
 
     def end(self, reason="exit"):
         with self.lock:
             session_id, token = self.session_id, self.token
         if session_id:
-            self.request(
-                "POST",
-                "/api/v1/workspaces/%s/agent-sessions/%s/end/" % (self.workspace, session_id),
-                {"reason": reason},
-                token,
-            )
+            try:
+                self.request(
+                    "POST",
+                    "/api/v1/workspaces/%s/agent-sessions/%s/end/" % (self.workspace, session_id),
+                    {"reason": reason},
+                    token,
+                )
+            except Unreachable:
+                pass
 
     def mcp(self, message):
         with self.lock:
@@ -160,10 +193,11 @@ class Plane:
 
 
 class Bridge:
-    def __init__(self, plane, who, out=None):
+    def __init__(self, plane, who, out=None, sleep=time.sleep):
         self.plane = plane
         self.who = who
         self.out = out or sys.stdout
+        self.sleep = sleep
         self.write_lock = threading.Lock()
 
     def emit(self, message):
@@ -171,33 +205,51 @@ class Bridge:
             self.out.write(json.dumps(message, separators=(",", ":")) + "\n")
             self.out.flush()
 
-    def forward(self, message):
-        try:
-            status, data = self.plane.mcp(message)
-            if status in (401, 403) and self.plane.token:
-                # The session token stopped working (the session was ended): register again, try once more
-                self.plane.register(self.who)
+    def send(self, message):
+        """(status, data, why it failed or ""), trying again while Plane could not take the message."""
+        cause = ""
+        for delay in (0,) + RETRY_DELAYS:
+            if delay:
+                self.sleep(delay)
+            try:
                 status, data = self.plane.mcp(message)
-        except Exception as error:
-            status, data = 0, {"error": str(error)}
+                if status in (401, 403) and self.plane.token:
+                    # The session token stopped working (the session was ended): register again, try once more
+                    self.plane.register(self.who)
+                    status, data = self.plane.mcp(message)
+            except Unreachable as error:
+                status, data, cause = 0, None, str(error)
+                continue
+            except Exception as error:
+                return 0, None, str(error)
+            if status not in RETRY_STATUSES:
+                return status, data, ""
+            cause = "Plane answered %s" % status
+        log("%s; gave up after %d tries in %d s" % (cause, len(RETRY_DELAYS) + 1, sum(RETRY_DELAYS)))
+        return status, data, cause
+
+    def forward(self, message):
+        status, data, cause = self.send(message)
         replies = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
         if status in (200, 202) or (replies and all(isinstance(r, dict) and "jsonrpc" in r for r in replies)):
             for reply in replies:
                 self.emit(reply)
             return
         if isinstance(message, dict) and "id" in message and "method" in message:
-            self.emit(
-                {
-                    "jsonrpc": "2.0",
-                    "id": message["id"],
-                    "error": {"code": -32603, "message": "Plane answered %s" % (status or "nothing")},
-                }
-            )
+            why = cause or "Plane answered %s" % (status or "nothing")
+            self.emit({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32603, "message": why}})
 
     def heartbeats(self, stop):
-        while not stop.wait(HEARTBEAT_SECONDS):
-            status = self.plane.beat()
-            if status in (401, 403, 409):
+        retries = iter(REGISTER_DELAYS)
+        while True:
+            registered = self.plane.session_id is not None
+            if stop.wait(HEARTBEAT_SECONDS if registered else next(retries, 60)):
+                return
+            if not registered:
+                if self.plane.register(self.who):
+                    retries = iter(REGISTER_DELAYS)
+                continue
+            if self.plane.beat() in (401, 403, 409):
                 self.plane.register(self.who)
 
     def run(self, stream):

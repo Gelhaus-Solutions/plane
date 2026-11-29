@@ -1,12 +1,12 @@
 {
   "_source": "Tool names, actions and argument shapes of the MCP server agents used on 2026-10-14 (uvx plane-mcp-server), recorded from its tool listing (D6): groups 1 to 3. The native /mcp must keep them.",
   "workitem": {
-    "actions": ["list", "list_archived", "retrieve", "retrieve_by_identifier", "search", "count", "create", "update", "delete", "archive", "manage_assignee", "manage_label"],
-    "properties": {"add_label_id": "string", "add_user_id": "string", "archive": "boolean|null", "assignees": "array|null", "cursor": "string", "description_html": "string", "description_stripped": "string", "estimate_point": "string", "expand": "string", "external_id": "string", "external_source": "string", "fields": "string", "group_by": "string", "is_draft": "boolean|null", "labels": "array|null", "name": "string", "order_by": "string", "parent": "string", "per_page": "integer", "point": "integer", "pql": "string", "priority": "string", "project_id": "string", "query": "string", "remove_label_id": "string", "remove_user_id": "string", "sort_order": "number", "start_date": "null|string", "state": "string", "sub_group_by": "string", "target_date": "null|string", "type_id": "string", "workitem_id": "string", "workitem_identifier": "string"}
+    "actions": ["list", "list_archived", "retrieve", "retrieve_by_identifier", "search", "count", "create", "update", "delete", "archive", "manage_assignee", "manage_label", "batch_create", "batch_update"],
+    "properties": {"add_label_id": "string", "add_user_id": "string", "archive": "boolean|null", "assignees": "array|null", "cursor": "string", "description_html": "string", "description_stripped": "string", "estimate_point": "string", "expand": "string", "external_id": "string", "external_source": "string", "fields": "string", "group_by": "string", "is_draft": "boolean|null", "items": "array|null", "labels": "array|null", "name": "string", "order_by": "string", "parent": "string", "per_page": "integer", "point": "integer", "pql": "string", "priority": "string", "project_id": "string", "query": "string", "remove_label_id": "string", "remove_user_id": "string", "sort_order": "number", "start_date": "null|string", "state": "string", "sub_group_by": "string", "target_date": "null|string", "type_id": "string", "workitem_id": "string", "workitem_identifier": "string"}
   },
   "project": {
-    "actions": ["list", "retrieve", "create", "update", "delete", "archive", "unarchive", "worklog_summary", "get_features", "update_features"],
-    "properties": {"archive_in": "integer", "close_in": "integer", "cover_image": "string", "cursor": "string", "cycles": "boolean|null", "default_assignee": "string", "default_state": "string", "description": "string", "description_html": "string", "emoji": "string", "epics": "boolean|null", "estimate": "string", "external_id": "string", "external_source": "string", "identifier": "string", "intakes": "boolean|null", "is_time_tracking_enabled": "boolean|null", "modules": "boolean|null", "name": "string", "network": "integer|null", "order_by": "string", "pages": "boolean|null", "parallel_cycles": "boolean|null", "per_page": "integer", "project_id": "string", "project_lead": "string", "project_updates": "boolean|null", "timezone": "string", "views": "boolean|null", "workflows": "boolean|null", "workitem_types": "boolean|null"}
+    "actions": ["list", "retrieve", "create", "update", "delete", "archive", "unarchive", "worklog_summary", "get_features", "update_features", "provision"],
+    "properties": {"archive_in": "integer", "close_in": "integer", "cover_image": "string", "cursor": "string", "cycles": "boolean|null", "default_assignee": "string", "default_state": "string", "description": "string", "description_html": "string", "emoji": "string", "epics": "boolean|null", "estimate": "string", "external_id": "string", "external_source": "string", "identifier": "string", "intakes": "boolean|null", "is_time_tracking_enabled": "boolean|null", "modules": "boolean|null", "name": "string", "network": "integer|null", "order_by": "string", "pages": "boolean|null", "parallel_cycles": "boolean|null", "per_page": "integer", "project_id": "string", "project_lead": "string", "project_updates": "boolean|null", "template_project_id": "string", "timezone": "string", "views": "boolean|null", "workflows": "boolean|null", "workitem_types": "boolean|null"}
   },
   "state": {
     "actions": ["list", "retrieve", "create", "update", "delete"],
@@ -29,8 +29,8 @@
     "properties": {"detail": "string"}
   },
   "workitem_comment": {
-    "actions": ["list", "retrieve", "create", "update", "delete"],
-    "properties": {"access": "string", "comment_html": "string", "comment_id": "string", "cursor": "string", "external_id": "string", "external_source": "string", "per_page": "integer", "project_id": "string", "workitem_id": "string"}
+    "actions": ["list", "retrieve", "create", "update", "delete", "batch_create"],
+    "properties": {"access": "string", "comment_html": "string", "comment_id": "string", "cursor": "string", "external_id": "string", "external_source": "string", "items": "array|null", "per_page": "integer", "project_id": "string", "workitem_id": "string"}
   },
   "workitem_relation": {
     "actions": ["list", "create", "delete", "list_definitions", "create_definition", "update_definition", "delete_definition"],
