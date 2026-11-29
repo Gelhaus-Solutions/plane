@@ -245,8 +245,11 @@ jobs:
     env:
       COMPOSE: docker compose --project-name smoke --env-file smoke.env -f deployments/cli/community/docker-compose.yml
     steps:
+      # Full history, so the push below knows deploy's current commit and can move it by fast-forward.
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Settings
         run: |
