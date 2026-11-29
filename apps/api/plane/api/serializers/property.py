@@ -46,6 +46,7 @@ class WorkItemPropertySerializer(BaseSerializer):
             "is_active",
             "default_value",
             "display_format",
+            "shown_as",
             "sequence",
             "external_source",
             "external_id",

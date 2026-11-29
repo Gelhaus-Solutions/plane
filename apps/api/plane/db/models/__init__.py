@@ -68,6 +68,7 @@ from .agent_session import AgentActivity, AgentInboxMessage, AgentQuestion, Agen
 from .mail import EmailDelivery
 from .priority import BUILTIN_PRIORITIES, PRIORITY_LEVELS, WorkspacePriority
 from .property import (
+    PropertyShownAs,
     PropertyType,
     RelationType,
     WorkItemProperty,

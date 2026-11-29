@@ -6,6 +6,13 @@ from django.urls import path
 
 
 from plane.app.views.workspace.priority import WorkspacePriorityDetailEndpoint, WorkspacePrioritiesEndpoint
+from plane.app.views.workspace.property import (
+    WorkItemPropertiesEndpoint,
+    WorkItemPropertyEndpoint,
+    WorkspacePropertiesEndpoint,
+    WorkspacePropertyDetailEndpoint,
+    WorkspacePropertyValuesEndpoint,
+)
 from plane.app.views.workspace.state_group import (
     WorkspaceStateGroupDetailEndpoint,
     WorkspaceStateGroupsEndpoint,
@@ -112,6 +119,32 @@ urlpatterns = [
         "workspaces/<str:slug>/priorities/<uuid:pk>/",
         WorkspacePriorityDetailEndpoint.as_view(),
         name="workspace-priority",
+    ),
+    # Properties (D39, D49): the settings page, the properties box and the list columns
+    path(
+        "workspaces/<str:slug>/work-item-properties/",
+        WorkspacePropertiesEndpoint.as_view(),
+        name="workspace-work-item-properties",
+    ),
+    path(
+        "workspaces/<str:slug>/work-item-properties/<uuid:pk>/",
+        WorkspacePropertyDetailEndpoint.as_view(),
+        name="workspace-work-item-property",
+    ),
+    path(
+        "workspaces/<str:slug>/work-item-property-values/",
+        WorkspacePropertyValuesEndpoint.as_view(),
+        name="workspace-work-item-property-values",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/properties/",
+        WorkItemPropertiesEndpoint.as_view(),
+        name="work-item-properties",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/properties/<uuid:property_id>/",
+        WorkItemPropertyEndpoint.as_view(),
+        name="work-item-property",
     ),
     path(
         "workspaces/<str:slug>/bots/",

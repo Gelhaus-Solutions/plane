@@ -27,6 +27,13 @@ class PropertyType(models.TextChoices):
     EMAIL = "EMAIL", "Email"
 
 
+class PropertyShownAs(models.TextChoices):
+    """Where a property shows (D49): as a list column in every list and board, or in the detail and peek only."""
+
+    LIST = "list", "List column"
+    DETAIL = "detail", "Detail"
+
+
 class RelationType(models.TextChoices):
     USER = "USER", "Member"
     ISSUE = "ISSUE", "Work item"
@@ -45,6 +52,7 @@ class WorkItemProperty(BaseModel):
     # Values in the property's own type, as the API takes them (a list for a multi-value property)
     default_value = models.JSONField(null=True, blank=True)
     display_format = models.CharField(max_length=64, blank=True)
+    shown_as = models.CharField(max_length=16, choices=PropertyShownAs.choices, default=PropertyShownAs.DETAIL)
     sequence = models.FloatField(default=65535)
     external_source = models.CharField(max_length=255, null=True, blank=True)
     external_id = models.CharField(max_length=255, null=True, blank=True)
