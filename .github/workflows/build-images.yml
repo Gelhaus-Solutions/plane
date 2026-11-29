@@ -7,13 +7,16 @@ name: Build Images
 #   release published    -> :<tag>, plus :stable unless it is a prerelease; also builds
 #                           the AIO image and attaches the self-host assets to the release
 #   manual run           -> :<branch>, optionally with arm64 and the AIO image
+#   push to main         -> also :<commit>; once every image is tagged, a smoke test starts the
+#                           stack from those images and moves the deploy branch to the commit,
+#                           which production follows (infra-configs D213)
 #
 # Releases are cut by publishing a GitHub release with a semver tag (v1.2.3 or
 # v1.2.3-rc-1), e.g. `gh release create v1.5.0 --target main --generate-notes`.
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!deploy"]
   release:
     types: [published]
   workflow_dispatch:
@@ -47,6 +50,7 @@ jobs:
       expected_platforms: ${{ steps.vars.outputs.EXPECTED_PLATFORMS }}
       is_release: ${{ steps.vars.outputs.IS_RELEASE }}
       aio_build: ${{ steps.vars.outputs.AIO_BUILD }}
+      deploy: ${{ steps.vars.outputs.DEPLOY }}
     steps:
       - id: vars
         name: Compute registry, tags and platforms
@@ -68,6 +72,7 @@ jobs:
           ARM64='{"arch":"arm64","platform":"linux/arm64","runner":"ubuntu-24.04-arm"}'
           WITH_ARM64=false
           AIO_BUILD=false
+          DEPLOY=false
 
           if [ "$EVENT_NAME" == "release" ]; then
             semver_regex="^v([0-9]+)\.([0-9]+)\.([0-9]+)(-[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*)?$"
@@ -90,6 +95,10 @@ jobs:
               exit 1
             fi
             TAGS="$VERSION"
+            if [ "$EVENT_NAME" == "push" ] && [ "$REF_NAME" == "main" ]; then
+              TAGS="${TAGS},${GITHUB_SHA}"
+              DEPLOY=true
+            fi
             IS_RELEASE=false
             [ "$INPUT_ARM64" == "true" ] && WITH_ARM64=true
             [ "$INPUT_AIO" == "true" ] && AIO_BUILD=true
@@ -108,6 +117,7 @@ jobs:
             echo "TAGS=${TAGS}"
             echo "IS_RELEASE=${IS_RELEASE}"
             echo "AIO_BUILD=${AIO_BUILD}"
+            echo "DEPLOY=${DEPLOY}"
           } >> "$GITHUB_OUTPUT"
           echo "Version ${VERSION}, tags ${TAGS}, arm64 ${WITH_ARM64}, aio ${AIO_BUILD}"
 
@@ -220,6 +230,50 @@ jobs:
           EXPECTED_PLATFORMS: ${{ needs.setup.outputs.expected_platforms }}
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: bash .github/merge-manifest.sh
+
+  # A main build reaches production only through this job: the stack runs from the commit's images,
+  # its migrations apply to an empty database, every route answers, and then the deploy branch moves
+  # (a fast-forward, so a slower older run can never move it back).
+  smoke:
+    name: Smoke test and deploy
+    if: ${{ needs.setup.outputs.deploy == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [setup, merge]
+    permissions:
+      contents: write
+    env:
+      COMPOSE: docker compose --project-name smoke --env-file smoke.env -f deployments/cli/community/docker-compose.yml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Settings
+        run: |
+          sed -e "s/^APP_RELEASE=.*/APP_RELEASE=${GITHUB_SHA}/" \
+              -e "s/^LISTEN_HTTP_PORT=.*/LISTEN_HTTP_PORT=8080/" \
+              -e "s/^LISTEN_HTTPS_PORT=.*/LISTEN_HTTPS_PORT=8443/" \
+              deployments/cli/community/variables.env > smoke.env
+          grep -q "^APP_RELEASE=${GITHUB_SHA}$" smoke.env
+
+      - name: Datastores
+        run: $COMPOSE up -d --quiet-pull plane-db plane-redis plane-mq plane-minio
+
+      - name: Migrations
+        run: $COMPOSE run --rm --quiet-pull migrator
+
+      - name: Services
+        run: $COMPOSE up -d --quiet-pull
+
+      - name: Routes
+        run: bash .github/smoke-routes.sh http://localhost:8080
+
+      - name: Logs
+        if: ${{ failure() }}
+        run: $COMPOSE logs --no-color --tail 200
+
+      - name: Move the deploy branch
+        run: git push origin "${GITHUB_SHA}:refs/heads/deploy"
 
   prepare_aio_assets:
     if: ${{ needs.setup.outputs.aio_build == 'true' }}
