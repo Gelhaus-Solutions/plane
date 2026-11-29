@@ -1,0 +1,26 @@
+#!/bin/sh
+# Copyright (c) 2023-present Plane Software, Inc. and contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+# See the LICENSE file for details.
+#
+# plane-mcp: starts plane-mcp-bridge once the way to Plane is up, so a harness that starts while it is not gets one
+# line saying so instead of a server that exits at once.
+#   PLANE_MCP_WAIT_URL  answers once the way to Plane is up, such as a credential proxy's health check; waited for
+#                       with backoff, about 25 s in all
+#   PLANE_MCP_WRAPPER   a command the bridge runs under, such as that proxy's runner
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+if [ -n "${PLANE_MCP_WAIT_URL:-}" ]; then
+  waited=0
+  for delay in 0 1 2 4 8 10; do
+    sleep "$delay"
+    waited=$((waited + delay))
+    curl -fsS --max-time 3 -o /dev/null "$PLANE_MCP_WAIT_URL" 2>/dev/null && break
+    if [ "$delay" = 10 ]; then
+      echo "plane-mcp: $PLANE_MCP_WAIT_URL did not answer within ${waited} s, so Plane cannot be reached" >&2
+      exit 1
+    fi
+  done
+fi
+# shellcheck disable=SC2086 # the wrapper may be a command with its own arguments
+exec ${PLANE_MCP_WRAPPER:-} python3 "$here/plane-mcp-bridge"
