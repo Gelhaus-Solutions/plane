@@ -8,7 +8,7 @@ import re
 import uuid
 
 from plane.mcp.dispatch import call
-from plane.mcp.tools import Tool, ToolError, api, integer, keep, optional, paging, string_list, text
+from plane.mcp.tools import Tool, ToolError, api, batch, create_once, integer, keep, optional, paging, string_list, text
 
 
 def _item(ctx, args, suffix=""):
@@ -89,7 +89,11 @@ Actions:
   retrieve (project_id, workitem_id, comment_id);
   create (project_id, workitem_id, comment_html; optional access, external_source, external_id);
   update (project_id, workitem_id, comment_id; optional comment_html, access, external_source, external_id);
-  delete (project_id, workitem_id, comment_id).
+  delete (project_id, workitem_id, comment_id);
+  batch_create (items: up to 100 objects with create's fields) -- the call's other arguments apply to every item.
+
+The work item can be named by its key instead: workitem_id "ENG-42", and project_id is then not needed. A create
+whose external_source and external_id already exist returns that comment, marked "existing": true.
 
 comment_html is HTML, e.g. '<p>Looks good.</p>'. access is INTERNAL or EXTERNAL.
 To mention someone, write @[<user uuid>] inline, as in '<p>@[<user uuid>] can you review?</p>': the chip and the
@@ -102,6 +106,7 @@ of the work item's project; `member list_project` resolves a name to one. Mentio
         "cursor": text(),
         "external_id": text(),
         "external_source": text(),
+        "items": {"anyOf": [{"items": {"type": "object"}, "type": "array"}, {"type": "null"}], "default": None},
         "per_page": integer(),
         "project_id": text(),
         "workitem_id": text(),
@@ -117,13 +122,14 @@ of the work item's project; `member list_project` resolves a name to one. Mentio
         ),
         "create": (
             ("project_id", "workitem_id", "comment_html"),
-            lambda ctx, a: _readable(api(ctx, "POST", _item(ctx, a, "comments/"), body=_comment_body(ctx, a))),
+            lambda ctx, a: create_once(ctx, _item(ctx, a, "comments/"), _comment_body(ctx, a), _readable),
         ),
         "update": (("project_id", "workitem_id", "comment_id"), comment_update),
         "delete": (
             ("project_id", "workitem_id", "comment_id"),
             lambda ctx, a: _delete(ctx, _item(ctx, a, f"comments/{a['comment_id']}/"), a["comment_id"]),
         ),
+        "batch_create": (("items",), batch("workitem_comment", "create", "comment")),
     },
 )
 
