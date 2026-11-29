@@ -301,6 +301,11 @@ export const coreRoutes: RouteConfigEntry[] = [
             ":workspaceSlug/settings/exports",
             "./(all)/[workspaceSlug]/(settings)/settings/(workspace)/exports/page.tsx"
           ),
+          // Properties (D39, r15-02)
+          route(
+            ":workspaceSlug/settings/properties",
+            "./(all)/[workspaceSlug]/(settings)/settings/(workspace)/properties/page.tsx"
+          ),
           // State groups (E30, r9-17)
           route(
             ":workspaceSlug/settings/state-groups",

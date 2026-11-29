@@ -10,6 +10,7 @@ import {
   BuildingOutline,
   ExportOutline,
   MembersOutline,
+  PropertiesOutline,
   PriorityOutline,
   WebhooksOutline,
 } from "@makeplane/propel/icons";
@@ -21,6 +22,7 @@ export const WORKSPACE_SETTINGS_ICONS: Record<TWorkspaceSettingsTabs, LucideIcon
   general: BuildingOutline,
   members: MembersOutline,
   export: ExportOutline,
+  properties: PropertiesOutline,
   state_groups: BoardOutline,
   priorities: PriorityOutline,
   webhooks: WebhooksOutline,

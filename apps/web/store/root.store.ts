@@ -37,6 +37,8 @@ import type { IPriorityStore } from "./priority.store";
 import { PriorityStore } from "./priority.store";
 import type { IStateGroupStore } from "./state-group.store";
 import { StateGroupStore } from "./state-group.store";
+import type { IWorkItemPropertyStore } from "./work-item-property.store";
+import { WorkItemPropertyStore } from "./work-item-property.store";
 import { EditorAssetStore } from "./editor/asset.store";
 import type { IProjectEstimateStore } from "./estimates/project-estimate.store";
 import { ProjectEstimateStore } from "./estimates/project-estimate.store";
@@ -91,6 +93,7 @@ export class CoreRootStore {
   epic: IEpicStore;
   priority: IPriorityStore;
   stateGroup: IStateGroupStore;
+  workItemProperty: IWorkItemPropertyStore;
   agent: IAgentStore;
   projectView: IProjectViewStore;
   globalView: IGlobalViewStore;
@@ -132,6 +135,7 @@ export class CoreRootStore {
     this.epic = new EpicStore();
     this.priority = new PriorityStore();
     this.stateGroup = new StateGroupStore();
+    this.workItemProperty = new WorkItemPropertyStore();
     this.agent = new AgentStore(this);
     this.projectView = new ProjectViewStore(this);
     this.globalView = new GlobalViewStore(this);
@@ -171,6 +175,7 @@ export class CoreRootStore {
     this.epic = new EpicStore();
     this.priority = new PriorityStore();
     this.stateGroup = new StateGroupStore();
+    this.workItemProperty = new WorkItemPropertyStore();
     this.agent = new AgentStore(this);
     this.projectView = new ProjectViewStore(this);
     this.globalView = new GlobalViewStore(this);
