@@ -9,7 +9,7 @@
 - **Questions** wait for a person. The answer goes to the asking session's inbox (the bot's queue once the session has
   ended); when a deadline passes the default applies and the session is told, and a later answer still reaches it as a
   correction.
-- **Review**: an agent finishes into the project's Review state and a person closes (D28).
+- **Review**: an agent that wants a person to look finishes into the project's Review state (D28, D50).
 - **Needs you**: the open questions and the items in Review, newest first, for the people who may answer them.
 """
 
@@ -205,7 +205,7 @@ def log(issue, session, kind, text, ref=None, url=None):
 
 
 def request_review(issue, session, text="", origin=None, actor=None):
-    """Finish into Review: the item moves to the project's Review state and waits for a person to close it (D28)."""
+    """Finish into Review: the item moves to the project's Review state and waits for a person (D28, D50)."""
     _need_session(session)
     text = _text(text, "text", TEXT_LIMIT)
     if issue.state_id and issue.state.group in CLOSED_GROUPS:

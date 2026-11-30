@@ -99,8 +99,8 @@ Actions:
       progress, so earlier ones read done and later ones todo;
   log (project_id, workitem_id, kind, text, ref, url) -- an entry in the item's agent activity: `kind` is progress,
       error, commit (`ref` the sha), or pull_request (`ref` the number); `url` links to it;
-  review (project_id, workitem_id, text) -- you are done: the item moves to the project's Review state with `text`
-      as the summary, for a person to close. You cannot close it yourself;
+  review (project_id, workitem_id, text) -- you are done and a person should look: the item moves to the project's
+      Review state with `text` as the summary;
   list (project_id, workitem_id, kind) -- the item's agent activity, newest first.
 
 Update the status when your work changes direction, the plan as you finish each step, and log what a person would
