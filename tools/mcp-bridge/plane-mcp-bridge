@@ -115,6 +115,7 @@ class Plane:
         self.open = opener or urllib.request.urlopen
         self.session_id = None
         self.token = None
+        self.owns = False
         self.lock = threading.Lock()
 
     def request(self, method, path, body=None, token=None, bearer=False):
@@ -156,6 +157,8 @@ class Plane:
             return False
         with self.lock:
             self.session_id, self.token = data["id"], data["token"]
+            # It ends on exit only a session it opened, not one it joined while another process held it live.
+            self.owns = self.owns or not data.get("joined_live")
         log("registered as %s" % data.get("name"))
         return True
 
@@ -175,7 +178,7 @@ class Plane:
     def end(self, reason="exit"):
         with self.lock:
             session_id, token = self.session_id, self.token
-        if session_id:
+        if session_id and self.owns:
             try:
                 self.request(
                     "POST",
