@@ -119,6 +119,8 @@ def register(key, workspace, data):
         .first()
     )
     created = session is None
+    # A second process joining a session still live (a tool started inside it) must not end it on exit.
+    joined_live = not created and session.status == AgentSession.Status.LIVE
     if created:
         session = AgentSession(
             bot=bot, workspace_id=bot.workspace_id, harness=fields["harness"], external_id=fields["external_id"]
@@ -141,6 +143,7 @@ def register(key, workspace, data):
     session.end_reason = ""
     session.save(created_by_id=key.user_id)
     hand_over_to(session)
+    session.joined_live = joined_live
     return session, _issue_token(session, key), created
 
 

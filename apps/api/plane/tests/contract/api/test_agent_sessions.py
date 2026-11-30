@@ -78,6 +78,7 @@ class TestRegistration:
         again = register(bot_client, workspace)
         assert again.status_code == status.HTTP_200_OK
         assert again.data["id"] == first.data["id"]
+        assert (first.data["joined_live"], again.data["joined_live"]) == (False, True)
         assert as_session(first).get(url(workspace)).status_code in REFUSED
         assert as_session(again).get(url(workspace)).status_code == status.HTTP_200_OK
 
