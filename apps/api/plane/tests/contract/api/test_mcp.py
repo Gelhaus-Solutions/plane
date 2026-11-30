@@ -324,6 +324,12 @@ class TestWorkItemParts:
         assert not error and [r["issue_id"] for r in relations["blocked_by"]] == [blocker["id"]]
         error, message = tool(bot_client, "workitem_relation", action="create", workitem_ids=[blocker["id"]], **where)
         assert error and "relation_type must be one of" in message
+        other = new_item(bot_client, project, "Twin")
+        key = f"{project.identifier}-{other['sequence_id']}"
+        error, _ = tool(
+            bot_client, "workitem_relation", action="create", relation_type="duplicate", workitem_ids=[key], **where
+        )
+        assert not error, _
         error, message = tool(bot_client, "workitem_relation", action="list_definitions")
         assert error and "not available on this Plane yet" in message
 
@@ -552,6 +558,18 @@ class TestPlanning:
         )
         assert not error and str(closed["state"]) == str(done.id) and "note" not in closed, closed
         assert Issue.objects.get(pk=item["id"]).completed_at is not None
+
+    @pytest.mark.django_db
+    def test_a_state_is_named_by_its_name_or_its_group(self, bot_client, project):
+        done = State.objects.create(project=project, name="Done", group="completed", color="#0f0")
+        doing = State.objects.create(project=project, name="In Progress", group="started", color="#ff0")
+        here = {"project_id": str(project.id)}
+        error, item = tool(bot_client, "workitem", action="create", name="Ship it", state="in progress", **here)
+        assert not error and str(item["state"]) == str(doing.id), item
+        error, item = tool(bot_client, "workitem", action="update", workitem_id=item["id"], state="completed", **here)
+        assert not error and str(item["state"]) == str(done.id), item
+        error, message = tool(bot_client, "workitem", action="update", workitem_id=item["id"], state="Shipped", **here)
+        assert error and "No state named 'Shipped'" in message and "Done" in message
 
     @pytest.mark.django_db
     def test_properties(self, bot_client, api_key_client, project):

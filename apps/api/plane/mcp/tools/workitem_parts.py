@@ -8,7 +8,20 @@ import re
 import uuid
 
 from plane.mcp.dispatch import call
-from plane.mcp.tools import Tool, ToolError, api, batch, create_once, integer, keep, optional, paging, string_list, text
+from plane.mcp.tools import (
+    Tool,
+    ToolError,
+    api,
+    batch,
+    create_once,
+    integer,
+    keep,
+    optional,
+    paging,
+    resolve_work_items,
+    string_list,
+    text,
+)
 
 
 def _item(ctx, args, suffix=""):
@@ -153,7 +166,7 @@ def relation_create(ctx, args):
         raise ToolError("Custom relation definitions are not available on this Plane yet: pass relation_type")
     if args.get("relation_type") not in RELATION_TYPES:
         raise ToolError(f"relation_type must be one of: {', '.join(RELATION_TYPES)}")
-    body = {"relation_type": args["relation_type"], "issues": args["workitem_ids"]}
+    body = {"relation_type": args["relation_type"], "issues": resolve_work_items(ctx, args["workitem_ids"])}
     return api(ctx, "POST", _item(ctx, args, "relations/"), body=body)
 
 
@@ -170,6 +183,7 @@ Actions:
 
 relation_type is blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before or
 finish_after, read from workitem_id: relation_type=blocked_by means workitem_id is blocked by each of workitem_ids.
+workitem_ids takes keys (ENG-42) or ids.
 Related work items may be in other projects of the workspace.""",
     {
         "color": text(),

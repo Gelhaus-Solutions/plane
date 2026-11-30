@@ -208,6 +208,36 @@ def resolve_work_item(ctx, arguments, keep_key):
         arguments["project_id"] = item.get("project_id") or item.get("project")
 
 
+def resolve_state(ctx, project_id, name):
+    """A state named by its name (Done) or its group (completed: the group's default, else its first), as its id;
+    an id is kept as it is."""
+    if is_uuid(name):
+        return name
+    wanted = str(name).strip().casefold()
+    states = api(ctx, "GET", f"workspaces/{ctx.slug}/projects/{project_id}/states/", {"per_page": 100})
+    states = states.get("results", states) if isinstance(states, dict) else states
+    rows = [row for row in states or [] if isinstance(row, dict)]
+    for row in rows:
+        if str(row.get("name", "")).casefold() == wanted:
+            return row["id"]
+    group = [row for row in rows if str(row.get("group", "")).casefold() == wanted]
+    if group:
+        return next((row for row in group if row.get("default")), group[0])["id"]
+    names = ", ".join(str(row.get("name")) for row in rows)
+    raise ToolError(f"No state named {name!r} in this project; its states: {names}")
+
+
+def resolve_work_items(ctx, values):
+    """Work items named by key (ENG-42) or id, as ids."""
+    ids = []
+    for value in values or []:
+        if work_item_key(value):
+            ids.append(api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/{str(value).strip().upper()}/")["id"])
+        else:
+            ids.append(value)
+    return ids
+
+
 def resolve_project(ctx, name):
     """A project named by its identifier (INFRA) or its name, as its id."""
     wanted = str(name).strip()
