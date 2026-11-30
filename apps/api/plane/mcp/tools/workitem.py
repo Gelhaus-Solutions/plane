@@ -15,6 +15,7 @@ from plane.mcp.tools import (
     keep,
     number,
     optional,
+    resolve_state,
     split_ids,
     string_list,
     text,
@@ -96,12 +97,18 @@ def count(ctx, args):
     return api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/count/", query)
 
 
+def _named_state(ctx, args, body):
+    if body.get("state"):
+        body["state"] = resolve_state(ctx, args["project_id"], body["state"])
+    return body
+
+
 def create(ctx, args):
-    return create_once(ctx, _items(ctx, args), _body(args))
+    return create_once(ctx, _items(ctx, args), _named_state(ctx, args, _body(args)))
 
 
 def update(ctx, args):
-    body = _body(args)
+    body = _named_state(ctx, args, _body(args))
     if not body:
         raise ToolError("Nothing to change: pass at least one field")
     return api(ctx, "PATCH", _items(ctx, args) + f"{args['workitem_id']}/", body=body)
@@ -158,7 +165,8 @@ A work item can be named by its key (ENG-42) wherever workitem_id or parent is a
 (ENG) wherever project_id is; project_id then comes from the key.
 
 priority is a level (urgent, high, medium, low, none) or the name of one of the workspace's priorities
-(`priority list`). assignees, labels, state, parent and type_id take UUIDs.
+(`priority list`). state is a state's name (Done), its group (completed) or its id; assignees, labels, parent and
+type_id take UUIDs.
 description_html is stored as given: send real HTML such as <p>text</p>, never escaped text such as &lt;p&gt;.
 Close an item you finished once it is verified: move it to a completed state.
 description_stripped is plain text, wrapped into paragraphs; description_html wins if both are given.
