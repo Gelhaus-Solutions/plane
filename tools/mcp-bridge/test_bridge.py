@@ -37,8 +37,9 @@ class Response:
 class FakePlane:
     """Answers like Plane: registration, heartbeat, end and /mcp. ``mcp`` decides each /mcp answer."""
 
-    def __init__(self, register_status=201, mcp=None):
+    def __init__(self, register_status=201, mcp=None, joined_live=False):
         self.calls = []
+        self.joined_live = joined_live
         self.register_status = register_status
         self.registrations = 0
         self.mcp = mcp or (lambda auth, body: (200, {"jsonrpc": "2.0", "id": body.get("id"), "result": {}}))
@@ -52,7 +53,7 @@ class FakePlane:
             self.registrations += 1
             if self.register_status != 201:
                 return self.fail(req, self.register_status, {"error": "nope"})
-            return Response(201, {"id": "s1", "token": "session-%d" % self.registrations, "name": "plane@abc"})
+            return Response(201, {"joined_live": self.joined_live, "id": "s1", "token": "session-%d" % self.registrations, "name": "plane@abc"})
         if "/heartbeat/" in url or url.endswith("/end/"):
             return Response(200, {"status": "live"})
         status, answer = self.mcp(auth, body)
@@ -142,6 +143,11 @@ class BridgeTest(unittest.TestCase):
             (end[1], end[2], end[3]),
             ("https://plane.test/api/v1/workspaces/ws/agent-sessions/s1/end/", "session-1", {"reason": "exit"}),
         )
+
+    def test_a_session_joined_while_live_is_not_ended(self):
+        fake = FakePlane(joined_live=True)
+        run(fake, [{"jsonrpc": "2.0", "id": 1, "method": "ping"}])
+        self.assertFalse(any(call[1].endswith("/end/") for call in fake.calls))
 
     def test_a_dead_session_token_registers_again(self):
         def mcp(auth, body):

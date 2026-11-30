@@ -57,6 +57,7 @@ class AgentSessionListCreateAPIEndpoint(BaseAPIView):
         data = session_data(session)
         data["token"] = token.token
         data["token_expires_at"] = token.expired_at
+        data["joined_live"] = getattr(session, "joined_live", False)
         return Response(data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 

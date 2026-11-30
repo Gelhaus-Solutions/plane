@@ -3,7 +3,8 @@
 Connects an agent harness's stdio MCP client to Plane's `/mcp` as one agent session (roadmap E28). The harness
 starts it as its `plane` MCP server; it registers a session with the harness bot's key and forwards every MCP
 message to `/mcp` with the session's own token, so every write in Plane names the session that made it. It beats
-every five minutes and ends the session when the harness closes its input. If registration fails, it acts as the bot
+every five minutes and ends the session when the harness closes its input, unless it joined a session another
+process held live (a tool started inside that session), which it leaves to that process. If registration fails, it acts as the bot
 itself, so the tools keep working, and registers again soon. A message Plane could not take (the connection refused
 or reset, 502 to 504 during a deploy) is tried again for about 15 seconds; the error after that names the cause.
 
