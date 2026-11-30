@@ -3,7 +3,7 @@
 # See the LICENSE file for details.
 
 """Agent steering on the public API (E29): an agent session reports its status, plan and progress on a work item, asks
-a question and waits for the answer in its inbox, and finishes into Review for a person to close (D28)."""
+a question and waits for the answer in its inbox, and finishes into Review when a person should look (D50)."""
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -71,7 +71,7 @@ class WorkItemAgentActivityAPIEndpoint(BaseAPIView):
 
 class WorkItemReviewAPIEndpoint(BaseAPIView):
     """POST finishes the agent's work into Review: the item moves to the project's Review state and the claim reads
-    "waiting for review". Agents never close an item; a person does (D28)."""
+    "waiting for review" (D50)."""
 
     permission_classes = [ProjectEntityPermission]
 
