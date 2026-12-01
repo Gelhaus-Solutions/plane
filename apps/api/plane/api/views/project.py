@@ -43,6 +43,7 @@ from plane.utils.exception_logger import log_exception
 from .base import BaseAPIView
 from plane.utils.host import base_host
 from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_order_by
+from plane.utils.token_scopes import limit_to_token_projects
 from plane.api.serializers import (
     ProjectSerializer,
     ProjectLiteSerializer,
@@ -181,7 +182,7 @@ class ProjectListCreateAPIEndpoint(BaseAPIView):
             is_active=True,
         ).values("sort_order")
         projects = (
-            self.get_queryset()
+            limit_to_token_projects(self.get_queryset(), request)
             .annotate(sort_order=Subquery(sort_order_query))
             .prefetch_related(
                 Prefetch(
@@ -394,7 +395,7 @@ class ProjectListLiteAPIEndpoint(BaseAPIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        projects = self.get_queryset()
+        projects = limit_to_token_projects(self.get_queryset(), request)
 
         # Archived projects are excluded by default; pass ?include_archived=true
         # (or 1) to include them. Each project's archived_at timestamp marks the
