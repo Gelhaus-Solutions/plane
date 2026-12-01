@@ -102,6 +102,32 @@ def _clean_detail_fields(data, project):
     return out, None
 
 
+def _detail_values(detail):
+    return {
+        "lead_id": str(detail.lead_id) if detail and detail.lead_id else None,
+        "wave_id": str(detail.wave_id) if detail and detail.wave_id else None,
+        "size": detail.size if detail else None,
+    }
+
+
+def _record_detail_activity(request, epic, before, after, notification=True):
+    """Queues an activity entry for each of the epic's lead, wave and size that changed."""
+    changed = [key for key in after if (before.get(key) or None) != (after[key] or None)]
+    if not changed:
+        return
+    issue_activity.delay(
+        type="epic.activity.updated",
+        requested_data=json.dumps({key: after[key] for key in changed}, cls=DjangoJSONEncoder),
+        current_instance=json.dumps({key: before.get(key) for key in changed}, cls=DjangoJSONEncoder),
+        actor_id=str(request.user.id),
+        issue_id=str(epic.id),
+        project_id=str(epic.project_id),
+        epoch=int(timezone.now().timestamp()),
+        notification=notification,
+        origin=base_host(request=request, is_app=True),
+    )
+
+
 def _epic_detail_payload(epic, user):
     today = timezone.localdate()
     row = serialize_epics(epic_queryset(pk=epic.pk), today=today)[0]
@@ -148,6 +174,7 @@ class ProjectEpicsEndpoint(BaseAPIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         issue = serializer.save()
         detail = make_epic(issue)
+        before = _detail_values(detail)
         for key, value in details.items():
             setattr(detail, key, value)
         if details:
@@ -179,6 +206,7 @@ class ProjectEpicsEndpoint(BaseAPIView):
             user_id=request.user.id,
             is_creating=True,
         )
+        _record_detail_activity(request, issue, before, _detail_values(detail))
         return Response(serialize_epics(epic_queryset(pk=issue.pk))[0], status=status.HTTP_201_CREATED)
 
 
@@ -204,9 +232,11 @@ class ProjectEpicDetailEndpoint(BaseAPIView):
         if error:
             return Response(error, status=status.HTTP_400_BAD_REQUEST)
         detail = make_epic(epic)
+        before = _detail_values(detail)
         for key, value in details.items():
             setattr(detail, key, value)
         detail.save()
+        _record_detail_activity(request, epic, before, _detail_values(detail))
         return Response(serialize_epics(epic_queryset(pk=epic.pk))[0], status=status.HTTP_200_OK)
 
 
@@ -222,7 +252,9 @@ class ProjectEpicConvertEndpoint(BaseAPIView):
             return Response({"error": "Work item not found."}, status=status.HTTP_404_NOT_FOUND)
         if request.data.get("is_epic", True):
             first_assignee = issue.assignees.order_by("issue_assignee__created_at").values_list("id", flat=True).first()
-            make_epic(issue, lead_id=first_assignee)
+            before = _detail_values(EpicDetail.objects.filter(epic=issue).first())
+            detail = make_epic(issue, lead_id=first_assignee)
+            _record_detail_activity(request, issue, before, _detail_values(detail))
             return Response(serialize_epics(epic_queryset(pk=issue.pk))[0], status=status.HTTP_200_OK)
         unmake_epic(issue)
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -312,8 +344,11 @@ class EpicWaveDetailEndpoint(BaseAPIView):
         wave = EpicWave.objects.filter(pk=wave_id, project_id=project_id, workspace__slug=slug).first()
         if wave is None:
             return Response({"error": "Wave not found."}, status=status.HTTP_404_NOT_FOUND)
+        epics = list(Issue.objects.filter(epic_details__wave=wave, epic_details__deleted_at__isnull=True))
         EpicDetail.objects.filter(wave=wave).update(wave=None)
         wave.delete()
+        for epic in epics:
+            _record_detail_activity(request, epic, {"wave_id": str(wave.id)}, {"wave_id": None}, notification=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
