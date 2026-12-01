@@ -5,6 +5,7 @@
 from django.urls import path
 
 
+from plane.app.views.workspace.audit import WorkspaceAuditEventEndpoint
 from plane.app.views.workspace.priority import WorkspacePriorityDetailEndpoint, WorkspacePrioritiesEndpoint
 from plane.app.views.workspace.state_group import (
     WorkspaceStateGroupDetailEndpoint,
@@ -321,4 +322,6 @@ urlpatterns = [
         WorkspaceUserPreferenceViewSet.as_view(),
         name="workspace-user-preference",
     ),
+    # The workspace's audit log (E14), for its admins
+    path("workspaces/<str:slug>/audit-events/", WorkspaceAuditEventEndpoint.as_view(), name="workspace-audit-events"),
 ]
