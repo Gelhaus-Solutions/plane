@@ -135,6 +135,15 @@
       "title": "Epics sind in diesem Projekt aus",
       "description": "Schalte sie in den Funktionen des Projekts ein; die Epics sind noch da.",
       "action": "Funktionen öffnen"
+    },
+    "activity": {
+      "lead_set": "setzte die Leitung auf",
+      "lead_removed": "entfernte die Leitung",
+      "wave_set": "setzte die Welle auf",
+      "wave_removed": "entfernte die Welle",
+      "size_set": "setzte die Größe auf",
+      "size_removed": "entfernte die Größe",
+      "on": "bei"
     }
   }
 }

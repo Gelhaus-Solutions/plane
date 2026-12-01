@@ -30,6 +30,7 @@ import {
   IssueAttachmentActivity,
   IssueArchivedAtActivity,
   IssueInboxActivity,
+  IssueEpicDetailActivity,
 } from "./actions";
 
 type TIssueActivityItem = {
@@ -91,6 +92,10 @@ export const IssueActivityItem = observer(function IssueActivityItem(props: TIss
     case "intake":
     case "inbox":
       return <IssueInboxActivity {...componentDefaultProps} />;
+    case "lead":
+    case "wave":
+    case "size":
+      return <IssueEpicDetailActivity {...componentDefaultProps} field={activityField} />;
     default:
       return null;
   }

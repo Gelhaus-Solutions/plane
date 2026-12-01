@@ -5,10 +5,23 @@
  */
 
 import { replaceUnderscoreIfSnakeCase } from "@plane/utils";
-import type { TNotificationContentMap } from "@/components/workspace-notifications/sidebar/notification-card/content";
+import type {
+  TNotificationContentHandler,
+  TNotificationContentMap,
+} from "@/components/workspace-notifications/sidebar/notification-card/content";
 
-// Additional notification content map for CE (empty - EE extends this)
-export const ADDITIONAL_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {};
+// An epic's lead, wave and size (E11): the value set, or the one removed
+const epicDetail: TNotificationContentHandler = ({ newValue, oldValue }) => ({
+  value: newValue || oldValue,
+  showConnector: !!newValue,
+});
+
+// Additional notification content map for CE (EE extends this)
+export const ADDITIONAL_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {
+  lead: epicDetail,
+  wave: epicDetail,
+  size: epicDetail,
+};
 
 // Fallback action renderer for fields not in the map
 export const renderAdditionalAction = (notificationField: string, verb: string | undefined) => {
