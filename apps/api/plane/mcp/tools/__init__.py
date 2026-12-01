@@ -172,7 +172,7 @@ def batch(tool, action, noun):
                 results.append({"index": index, "ok": False, "error": str(error)})
                 continue
             data = data if isinstance(data, dict) else {}
-            brief = {k: data[k] for k in ("id", "sequence_id", "name", "existing") if k in data}
+            brief = {k: data[k] for k in ("id", "sequence_id", "name", "existing", "likely_duplicates") if data.get(k)}
             results.append({"index": index, "ok": True, **brief})
         done = sum(1 for row in results if row["ok"])
         return {"done": done, "failed": len(results) - done, "results": results}
