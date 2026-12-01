@@ -23,6 +23,7 @@ from plane.db.models.user import INTERNAL_BOT_TYPES
 from plane.bgtasks.project_add_user_email_task import project_add_user_email
 from plane.utils.host import base_host
 from plane.app.permissions.base import allow_permission, ROLE
+from plane.utils.audit import record
 
 # Personal fields of a membership row, only returned to the member who owns it
 PERSONAL_MEMBER_FIELDS = ("preferences", "view_props", "default_props")
@@ -308,10 +309,23 @@ class ProjectMemberViewSet(BaseViewSet):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+        before = {"role": project_member.role, "is_active": project_member.is_active}
         serializer = ProjectMemberSerializer(project_member, data=request.data, partial=True)
 
         if serializer.is_valid():
             serializer.save()
+            after = {"role": project_member.role, "is_active": project_member.is_active}
+            if after != before:
+                record(
+                    "project_member.role_changed"
+                    if after["role"] != before["role"]
+                    else "project_member.status_changed",
+                    workspace_id=project_member.workspace_id,
+                    target=project_member,
+                    target_label=project_member.member.email,
+                    before=before,
+                    after=after,
+                )
             return Response(
                 _without_personal_fields(serializer.data, project_member, request.user), status=status.HTTP_200_OK
             )
@@ -347,6 +361,13 @@ class ProjectMemberViewSet(BaseViewSet):
 
         project_member.is_active = False
         project_member.save()
+        record(
+            "project_member.removed",
+            workspace_id=project_member.workspace_id,
+            target=project_member,
+            target_label=project_member.member.email,
+            before={"role": project_member.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
@@ -375,6 +396,13 @@ class ProjectMemberViewSet(BaseViewSet):
         # Deactivate the user
         project_member.is_active = False
         project_member.save()
+        record(
+            "project_member.left",
+            workspace_id=project_member.workspace_id,
+            target=project_member,
+            target_label=request.user.email,
+            before={"role": project_member.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -25,6 +25,7 @@ from plane.app.views.base import BaseAPIView
 from plane.db.models import Project, ProjectMember, WorkspaceMember, DraftIssue
 from plane.db.models.user import INTERNAL_BOT_TYPES
 from plane.utils.cache import invalidate_cache
+from plane.utils.audit import record
 
 from .. import BaseViewSet
 
@@ -135,9 +136,18 @@ class WorkSpaceMemberViewSet(BaseViewSet):
                 ProjectMember.objects.filter(
                     workspace_id=workspace_member.workspace_id, member_id=workspace_member.member_id
                 ).update(role=ROLE.GUEST.value, updated_at=timezone.now())
+            previous_role = workspace_member.role
             workspace_member.role = role
             # Write only these columns so a concurrent removal or view_props save isn't reverted.
             workspace_member.save(update_fields=["role", "updated_at", "updated_by"])
+            record(
+                "workspace_member.role_changed",
+                workspace_id=workspace_member.workspace_id,
+                target=workspace_member,
+                target_label=workspace_member.member.email,
+                before={"role": previous_role},
+                after={"role": role},
+            )
 
         return Response(WorkSpaceMemberSerializer(workspace_member).data, status=status.HTTP_200_OK)
 
@@ -180,6 +190,13 @@ class WorkSpaceMemberViewSet(BaseViewSet):
 
         workspace_member.is_active = False
         workspace_member.save()
+        record(
+            "workspace_member.removed",
+            workspace_id=workspace_member.workspace_id,
+            target=workspace_member,
+            target_label=workspace_member.member.email,
+            before={"role": workspace_member.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @invalidate_cache(
@@ -222,6 +239,13 @@ class WorkSpaceMemberViewSet(BaseViewSet):
         # # Deactivate the user
         workspace_member.is_active = False
         workspace_member.save()
+        record(
+            "workspace_member.left",
+            workspace_id=workspace_member.workspace_id,
+            target=workspace_member,
+            target_label=request.user.email,
+            before={"role": workspace_member.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

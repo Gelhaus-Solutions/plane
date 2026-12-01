@@ -9,6 +9,7 @@ from django.conf import settings
 # Module imports
 from plane.utils.host import base_host
 from plane.utils.ip_address import get_client_ip
+from plane.utils.audit import record
 
 
 def user_login(request, user, is_app=False, is_admin=False, is_space=False):
@@ -25,4 +26,6 @@ def user_login(request, user, is_app=False, is_admin=False, is_space=False):
     }
     request.session["device_info"] = device_info
     request.session.save()
+    where = "god_mode" if is_admin else "space" if is_space else "app"
+    record("user.signed_in", actor=user, after={"to": where}, request=request)
     return
