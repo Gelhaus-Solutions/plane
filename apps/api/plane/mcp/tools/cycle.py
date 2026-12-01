@@ -138,7 +138,8 @@ Actions:
   unarchive (project_id, cycle_id).
 
 status filters active cycles: current, upcoming, completed, draft, incomplete; it is ignored when archived is true.
-Dates are ISO 8601 (YYYY-MM-DD). owned_by is a member id. Cycles must be enabled for the project
+Dates are ISO 8601 (YYYY-MM-DD). cycle_id and new_cycle_id take a cycle's id or name, owned_by a member's id or name,
+add_ids and remove_ids work item ids or keys (ENG-42). Cycles must be enabled for the project
 (`project update_features`). pql: {PQL_HELP}""",
     {
         "add_ids": text(),
@@ -239,8 +240,9 @@ Actions:
   archive (project_id, module_id) -- only a completed or cancelled module can be archived;
   unarchive (project_id, module_id).
 
-status is one of: backlog, planned, in-progress, paused, completed, cancelled. Dates are ISO 8601 (YYYY-MM-DD). lead
-is a member id; members is one member id or several separated by commas. Modules must be enabled for the project
+status is one of: backlog, planned, in-progress, paused, completed, cancelled. Dates are ISO 8601 (YYYY-MM-DD).
+module_id takes a module's id or name; lead a member's id or name; members one member or several separated by
+commas; add_ids and remove_ids work item ids or keys (ENG-42). Modules must be enabled for the project
 (`project update_features`). pql: {PQL_HELP}""",
     {
         "add_ids": text(),

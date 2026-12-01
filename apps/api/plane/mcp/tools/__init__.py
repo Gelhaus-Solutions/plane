@@ -53,6 +53,33 @@ ALIASES = {
 }
 
 
+# Arguments that take ids and also names or keys, and what each names
+NAMED_IDS = {
+    "assignees": "member",
+    "add_user_id": "member",
+    "remove_user_id": "member",
+    "owned_by": "member",
+    "lead": "member",
+    "members": "member",
+    "project_lead": "member",
+    "default_assignee": "member",
+    "labels": "label",
+    "add_label_id": "label",
+    "remove_label_id": "label",
+    "cycle_id": "cycle",
+    "new_cycle_id": "cycle",
+    "module_id": "module",
+    "add_ids": "work item",
+    "remove_ids": "work item",
+}
+# Where a project's labels, cycles and modules are listed
+NAMED_LISTS = {
+    "label": ("labels/",),
+    "cycle": ("cycles/", "archived-cycles/"),
+    "module": ("modules/", "archived-modules/"),
+}
+
+
 def is_uuid(value):
     return bool(value) and UUID.fullmatch(str(value)) is not None
 
@@ -122,6 +149,9 @@ class Tool:
                 arguments[name] = resolve_project(ctx, arguments[name])
         if "parent" in props and work_item_key(arguments.get("parent")):
             arguments["parent"] = api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/{arguments['parent']}/")["id"]
+        for name, kind in NAMED_IDS.items():
+            if name in props and arguments.get(name) not in (None, "", []):
+                arguments[name] = resolve_named(ctx, kind, arguments.get("project_id"), arguments[name])
         unknown = set(arguments) - set(props)
         if unknown:
             raise ToolError(f"Unknown argument(s) for {self.name}: {', '.join(sorted(unknown))}")
@@ -250,6 +280,66 @@ def resolve_project(ctx, name):
         ):
             return row["id"]
     raise ToolError(f"No project with the identifier or name {wanted!r}: `project list` shows them")
+
+
+def _listed(ctx, path):
+    """Every row a list answers with, read once per MCP request."""
+    seen = ctx.__dict__.setdefault("_listed", {})
+    if path not in seen:
+        data = api(ctx, "GET", path)
+        rows = data.get("results", []) if isinstance(data, dict) else data or []
+        seen[path] = [row for row in rows if isinstance(row, dict)]
+    return seen[path]
+
+
+def _member_names(row):
+    full = f"{row.get('first_name') or ''} {row.get('last_name') or ''}".strip()
+    return [str(name).casefold() for name in (row.get("display_name"), row.get("email"), full) if name]
+
+
+def _named_one(ctx, kind, project_id, name):
+    wanted = name.strip().casefold()
+    if kind == "work item":
+        if not work_item_key(name):
+            raise ToolError(f"{name!r} is neither a work item id nor a key such as ENG-42")
+        return resolve_work_items(ctx, [name.strip()])[0]
+    if kind == "member":
+        rows = _listed(ctx, f"workspaces/{ctx.slug}/members/")
+        found = [row for row in rows if wanted in _member_names(row)]
+        found = found or [row for row in rows if str(row.get("first_name") or "").casefold() == wanted]
+        if len(found) > 1:
+            who = ", ".join(f"{row.get('display_name')} ({row.get('id')})" for row in found)
+            raise ToolError(f"{name!r} names several members: {who}; pass the id")
+        if not found:
+            raise ToolError(f"No member named {name!r}: `member list_workspace` shows them")
+        return str(found[0]["id"])
+    if not project_id:
+        raise ToolError(f"Pass project_id to name a {kind}")
+    base = f"workspaces/{ctx.slug}/projects/{project_id}/"
+    rows = [row for suffix in NAMED_LISTS[kind] for row in _listed(ctx, base + suffix)]
+    found = [row for row in rows if str(row.get("name", "")).strip().casefold() == wanted]
+    if len(found) > 1:
+        raise ToolError(f"{name!r} names several {kind}s in this project; pass the id")
+    if not found:
+        names = ", ".join(sorted({str(row.get("name")) for row in rows}))
+        raise ToolError(f"No {kind} named {name!r} in this project; its {kind}s: {names or 'none'}")
+    return str(found[0]["id"])
+
+
+def resolve_named(ctx, kind, project_id, value):
+    """Ids kept as they are; a name (or for work items a key) becomes the id. A list stays a list, and text with
+    several entries, separated by commas, stays text."""
+
+    def one(entry):
+        tokens = str(entry).split()
+        if tokens and all(is_uuid(token) or (kind == "work item" and work_item_key(token)) for token in tokens):
+            return [token if is_uuid(token) else _named_one(ctx, kind, project_id, token) for token in tokens]
+        return [_named_one(ctx, kind, project_id, str(entry))]
+
+    if isinstance(value, list):
+        return [found for entry in value if str(entry).strip() for found in one(entry)]
+    entries = [entry for entry in str(value).split(",") if entry.strip()]
+    return ",".join(found for entry in entries for found in one(entry))
 
 
 def api(ctx, method, path, query=None, body=None):
