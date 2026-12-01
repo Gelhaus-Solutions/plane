@@ -147,7 +147,7 @@ Actions:
   list_archived (project_id; optional as list);
   retrieve (project_id, workitem_id; optional expand, fields);
   retrieve_by_identifier (workitem_identifier, such as ENG-42; optional expand, fields);
-  search (query) -- matches title and key across the workspace;
+  search (query) -- matches the key, title, description and comments across the workspace, best first;
   count (optional project_id, pql, group_by, sub_group_by);
   create (project_id, name; optional assignees, labels, type_id, point, description_html, description_stripped,
       priority, start_date, target_date, sort_order, is_draft, parent, state, estimate_point, external_source,

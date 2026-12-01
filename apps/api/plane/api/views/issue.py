@@ -17,6 +17,7 @@ from django.db.models import (
     Exists,
     F,
     Func,
+    IntegerField,
     Max,
     OuterRef,
     Q,
@@ -2425,6 +2426,10 @@ class IssueAttachmentDetailAPIEndpoint(BaseAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+SEARCH_LIMIT_MAX = 100
+SEARCH_KEY = re.compile(r"([A-Za-z][A-Za-z0-9]*)-(\d+)")
+
+
 class IssueSearchEndpoint(BaseAPIView):
     """Endpoint to search across multiple fields in the issues"""
 
@@ -2433,7 +2438,7 @@ class IssueSearchEndpoint(BaseAPIView):
     @extend_schema(
         operation_id="search_work_items",
         tags=["Work Items"],
-        description="Perform semantic search across issue names, sequence IDs, and project identifiers.",
+        description="Search work items by key, title, description and comments, best match first.",
         parameters=[
             WORKSPACE_SLUG_PARAMETER,
             SEARCH_PARAMETER_REQUIRED,
@@ -2456,28 +2461,48 @@ class IssueSearchEndpoint(BaseAPIView):
     def get(self, request, slug):
         """Search work items
 
-        Perform semantic search across work item names, sequence IDs, and project identifiers.
-        Supports workspace-wide or project-specific search with configurable result limits.
+        A key (ENG-42) ranks first, then matches in the title, the description and the comments.
+        Supports workspace-wide or project-specific search with configurable result limits (at most 100).
         """
-        query = request.query_params.get("search", False)
-        limit = request.query_params.get("limit", 10)
+        query = (request.query_params.get("search") or "").strip()
         workspace_search = request.query_params.get("workspace_search", "false")
         project_id = request.query_params.get("project_id", False)
+        try:
+            limit = min(max(int(request.query_params.get("limit", 10)), 1), SEARCH_LIMIT_MAX)
+        except ValueError:
+            return Response({"error": "limit is a whole number"}, status=status.HTTP_400_BAD_REQUEST)
 
         if not query:
             return Response({"issues": []}, status=status.HTTP_200_OK)
 
-        # Build search query
-        fields = ["name", "sequence_id", "project__identifier"]
-        q = Q()
-        for field in fields:
-            if field == "sequence_id":
-                # Match whole integers only (exclude decimal numbers)
-                sequences = re.findall(r"\b\d+\b", query)
-                for sequence_id in sequences:
-                    q |= Q(**{"sequence_id": sequence_id})
-            else:
-                q |= Q(**{f"{field}__icontains": query})
+        # A key (ENG-42) names one work item; otherwise a whole number matches any item's sequence id, as before.
+        # Matches rank: the key, then the title, the description, a comment (PLANE-248).
+        key = SEARCH_KEY.fullmatch(query)
+        in_title = Q(name__icontains=query)
+        in_description = Q(description_stripped__icontains=query)
+        in_comments = Q(
+            pk__in=IssueComment.objects.filter(
+                workspace__slug=slug, comment_stripped__icontains=query, deleted_at__isnull=True
+            ).values("issue_id")
+        )
+        q = in_title | in_description | in_comments | Q(project__identifier__icontains=query)
+        ranks = []
+        if key:
+            by_key = Q(project__identifier__iexact=key[1], sequence_id=int(key[2]))
+            q |= by_key
+            ranks.append(When(by_key, then=Value(4)))
+        else:
+            # Match whole integers only (exclude decimal numbers)
+            for sequence_id in re.findall(r"\b\d+\b", query):
+                q |= Q(sequence_id=sequence_id)
+        rank = Case(
+            *ranks,
+            When(in_title, then=Value(3)),
+            When(in_description, then=Value(2)),
+            When(in_comments, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )
 
         # Restricted guests may only search work items they created. Search
         # can span several projects, so this is a per-row EXISTS check
@@ -2497,15 +2522,19 @@ class IssueSearchEndpoint(BaseAPIView):
         if workspace_search == "false" and project_id:
             issues = issues.filter(project_id=project_id)
 
-        # Get results
-        issue_results = issues.distinct().values(
-            "name",
-            "id",
-            "sequence_id",
-            "project__identifier",
-            "project_id",
-            "workspace__slug",
-        )[: int(limit)]
+        # Get results, best first
+        issue_results = (
+            issues.annotate(rank=rank)
+            .order_by("-rank", "-updated_at")
+            .values(
+                "name",
+                "id",
+                "sequence_id",
+                "project__identifier",
+                "project_id",
+                "workspace__slug",
+            )[:limit]
+        )
 
         return Response({"issues": issue_results}, status=status.HTTP_200_OK)
 
