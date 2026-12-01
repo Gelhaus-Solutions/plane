@@ -326,6 +326,7 @@ from plane.mcp.tools import (  # noqa: E402,F401
     dashboard,
     inbox,
     intake,
+    page,
     project,
     steering,
     workitem,
