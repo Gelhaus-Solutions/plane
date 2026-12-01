@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import {
   ArchiveOutline,
   CloseCircleOutline,
+  ConvertToEpicOutline,
   CopyOutline,
   DeleteOutline,
   EditOutline,
@@ -21,6 +22,10 @@ import { setToast } from "@plane/blocks/toast";
 import type { EIssuesStoreType, TIssue } from "@plane/types";
 import type { TContextMenuItem } from "@plane/blocks/context-menu";
 import { copyUrlToClipboard, generateWorkItemLink } from "@plane/utils";
+// hooks
+import { useEpic } from "@/hooks/store/use-epic";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { useProject } from "@/hooks/store/use-project";
 import { createCopyMenuWithDuplication } from "./copy-menu-helper";
 
 /**
@@ -177,6 +182,9 @@ export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
 export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
   const { t } = useTranslation();
   const actionHandlers = useIssueActionHandlers(props);
+  const { convert } = useEpic();
+  const { fetchIssue } = useIssueDetail();
+  const { getProjectById } = useProject();
 
   const {
     issue,
@@ -276,6 +284,27 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     shouldRender: isRestoringAllowed,
   });
 
+  const createConvertToEpicMenuItem = (): TContextMenuItem => {
+    const toEpic = !issue.is_epic;
+    const { workspaceSlug } = props;
+    const projectId = issue.project_id;
+    return {
+      key: "convert-to-epic",
+      title: t(toEpic ? "epics.convert.to_epic" : "epics.convert.to_work_item"),
+      icon: ConvertToEpicOutline,
+      action: () => {
+        if (!workspaceSlug || !projectId) return;
+        convert(workspaceSlug, projectId, issue.id, toEpic)
+          .then(() => fetchIssue(workspaceSlug, projectId, issue.id))
+          .then(() =>
+            setToast({ type: "success", title: t(toEpic ? "epics.convert.now_epic" : "epics.convert.now_work_item") })
+          )
+          .catch(() => setToast({ type: "error", title: t("epics.convert.failed") }));
+      },
+      shouldRender: isEditingAllowed && !!projectId && (getProjectById(projectId)?.epic_view ?? true),
+    };
+  };
+
   const createDeleteMenuItem = (): TContextMenuItem => ({
     key: "delete",
     title: t("common.actions.delete"),
@@ -296,6 +325,7 @@ export const useMenuItemFactory = (props: MenuItemFactoryProps) => {
     createRemoveFromModuleMenuItem,
     createArchiveMenuItem,
     createRestoreMenuItem,
+    createConvertToEpicMenuItem,
     createDeleteMenuItem,
   };
 };
@@ -324,6 +354,7 @@ export const useWorkItemDetailMenuItems = (props: MenuItemFactoryProps): TContex
     () => [
       factory.createCopyMenuItem(props.workspaceSlug),
       factory.createOpenInNewTabMenuItem(),
+      factory.createConvertToEpicMenuItem(),
       factory.createArchiveMenuItem(),
       factory.createRestoreMenuItem(),
       factory.createDeleteMenuItem(),
