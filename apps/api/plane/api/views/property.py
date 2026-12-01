@@ -16,6 +16,15 @@ from plane.db.models import Issue, Workspace, WorkItemProperty, WorkItemProperty
 from plane.utils.properties import PropertyValueError, read_value, read_values, set_values
 
 from .base import BaseAPIView
+from .issue import guest_cannot_view_issue
+
+
+def visible_item(request, slug, project_id, issue_id):
+    issue = Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+    # a restricted guest sees only the items it created
+    if guest_cannot_view_issue(request.user.id, issue, slug):
+        raise Issue.DoesNotExist()
+    return issue
 
 
 class _AdminWrites:
@@ -155,7 +164,7 @@ class WorkItemPropertyValuesAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def get(self, request, slug, project_id, issue_id):
-        issue = Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        issue = visible_item(request, slug, project_id, issue_id)
         return Response(read_values(issue), status=status.HTTP_200_OK)
 
 
@@ -165,7 +174,7 @@ class WorkItemPropertyValueAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _both(self, slug, project_id, issue_id, property_id):
-        issue = Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        issue = visible_item(self.request, slug, project_id, issue_id)
         return issue, WorkItemProperty.objects.get(workspace_id=issue.workspace_id, pk=property_id)
 
     def _shown(self, prop, value):

@@ -10,11 +10,11 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from plane.app.permissions import ProjectEntityPermission, WorkspaceUserPermission
-from plane.db.models import AgentSession, Issue, Workspace, WorkspaceMember
+from plane.db.models import AgentSession, Workspace, WorkspaceMember
 from plane.utils import agent_assignments, agent_inbox, agent_sessions, agent_steering
 from plane.utils.agent_sessions import ClaimConflict, SessionError, claim_progress, session_data, sessions_in
 
-from .agent_steering import failure
+from .agent_steering import failure, work_item
 from .base import BaseAPIView
 
 PAGE_SIZE = 100
@@ -127,7 +127,7 @@ class WorkItemClaimAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _issue(self, slug, project_id, issue_id):
-        return Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        return work_item(self.request, slug, project_id, issue_id)
 
     def get(self, request, slug, project_id, issue_id):
         issue = self._issue(slug, project_id, issue_id)
@@ -275,7 +275,7 @@ class WorkItemAgentsAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _issue(self, slug, project_id, issue_id):
-        return Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        return work_item(self.request, slug, project_id, issue_id)
 
     def _listing(self, issue):
         return {"agents": [agent_assignments.row_data(row, state) for row, state in agent_assignments.rows_for(issue)]}
