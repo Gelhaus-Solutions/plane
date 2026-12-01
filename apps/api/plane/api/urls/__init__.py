@@ -10,6 +10,7 @@ from .intake import urlpatterns as intake_patterns
 from .label import urlpatterns as label_patterns
 from .member import urlpatterns as member_patterns
 from .module import urlpatterns as module_patterns
+from .page import urlpatterns as page_patterns
 from .priority import urlpatterns as priority_patterns
 from .project import urlpatterns as project_patterns
 from .property import urlpatterns as property_patterns
@@ -28,6 +29,7 @@ urlpatterns = [
     *label_patterns,
     *member_patterns,
     *module_patterns,
+    *page_patterns,
     *priority_patterns,
     *project_patterns,
     *property_patterns,
