@@ -21,6 +21,8 @@ import {
   GridOutline,
   IntakeOutline,
   LabelsOutline,
+  LayerStackOutline,
+  LeadOutline,
   LinkOutline,
   MembersOutline,
   ModuleOutline,
@@ -30,6 +32,7 @@ import {
 } from "@makeplane/propel/icons";
 import { BlockedIcon, BlockerIcon } from "@plane/blocks/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
+import { useTranslation } from "@plane/i18n";
 import type { IIssueActivity } from "@plane/types";
 import { renderFormattedDate, generateWorkItemLink, capitalizeFirstLetter } from "@plane/utils";
 // helpers
@@ -146,6 +149,28 @@ const getInboxUserActivityMessage = (activity: IIssueActivity, showIssue: boolea
       return "updated intake work item status.";
   }
 };
+
+function EpicDetailMessage({ activity, showIssue }: { activity: IIssueActivity; showIssue: boolean }) {
+  const { t } = useTranslation();
+  const field = activity.field ?? "";
+  const value = activity.new_value || activity.old_value;
+  return (
+    <>
+      {t(activity.new_value ? `epics.activity.${field}_set` : `epics.activity.${field}_removed`)}
+      {value && <span className="font-medium text-primary"> {value}</span>}
+      {showIssue && (
+        <>
+          {" "}
+          {t("epics.activity.on")} <IssueLink activity={activity} />
+        </>
+      )}
+    </>
+  );
+}
+
+const epicDetailMessage = (activity: IIssueActivity, showIssue: boolean) => (
+  <EpicDetailMessage activity={activity} showIssue={showIssue} />
+);
 
 const activityDetails: {
   [key: string]: {
@@ -558,6 +583,18 @@ const activityDetails: {
         );
     },
     icon: <MembersOutline className="h-3 w-3 !text-secondary" aria-hidden="true" />,
+  },
+  lead: {
+    message: epicDetailMessage,
+    icon: <LeadOutline width={12} height={12} className="text-secondary" aria-hidden="true" />,
+  },
+  wave: {
+    message: epicDetailMessage,
+    icon: <LayerStackOutline width={12} height={12} className="text-secondary" aria-hidden="true" />,
+  },
+  size: {
+    message: epicDetailMessage,
+    icon: <EstimateOutline width={12} height={12} className="text-secondary" aria-hidden="true" />,
   },
   priority: {
     message: (activity, showIssue) => (

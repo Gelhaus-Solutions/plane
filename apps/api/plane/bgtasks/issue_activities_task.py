@@ -20,6 +20,7 @@ from plane.bgtasks.notification_task import notifications
 from plane.db.models import (
     CommentReaction,
     Cycle,
+    EpicWave,
     Issue,
     IssueActivity,
     IssueComment,
@@ -631,6 +632,74 @@ def track_closed_to(
                 comment="Plane updated the state to ",
                 old_identifier=None,
                 new_identifier=updated_state.id,
+                epoch=epoch,
+            )
+        )
+
+
+EPIC_DETAIL_FIELDS = {"lead_id": "lead", "wave_id": "wave", "size": "size"}
+
+
+def _epic_detail_label(key, value, project_id, workspace_id, is_new):
+    """An epic's lead by display name, its wave by code, its size as is; None for an id outside the project."""
+    if key == "size":
+        return value
+    if not is_valid_uuid(str(value)):
+        return None
+    if key == "wave_id":
+        # a wave being deleted is already soft-deleted when its epics' entries are written
+        waves = EpicWave.objects if is_new else EpicWave.all_objects
+        return waves.filter(pk=value, project_id=project_id).values_list("code", flat=True).first()
+    users = User.objects.filter(pk=value)
+    if is_new:
+        users = users.filter(
+            member_project__project_id=project_id,
+            member_project__is_active=True,
+            member_project__deleted_at__isnull=True,
+        )
+    else:
+        users = users.filter(member_workspace__workspace_id=workspace_id)
+    return users.values_list("display_name", flat=True).first()
+
+
+# Track changes of an epic's lead, wave and size (E11)
+def update_epic_activity(
+    requested_data,
+    current_instance,
+    issue_id,
+    project_id,
+    workspace_id,
+    actor_id,
+    issue_activities,
+    epoch,
+):
+    requested_data = json.loads(requested_data) if requested_data is not None else {}
+    current_instance = json.loads(current_instance) if current_instance is not None else {}
+    for key, field in EPIC_DETAIL_FIELDS.items():
+        if key not in requested_data:
+            continue
+        old_id = current_instance.get(key) or None
+        new_id = requested_data.get(key) or None
+        if str(old_id or "") == str(new_id or ""):
+            continue
+        old_value = _epic_detail_label(key, old_id, project_id, workspace_id, False) if old_id else None
+        new_value = _epic_detail_label(key, new_id, project_id, workspace_id, True) if new_id else None
+        if new_id and new_value is None:
+            continue
+        has_identifier = key != "size"
+        issue_activities.append(
+            IssueActivity(
+                issue_id=issue_id,
+                actor_id=actor_id,
+                verb="updated" if new_id else "removed",
+                old_value=old_value or "",
+                new_value=new_value or "",
+                old_identifier=old_id if has_identifier and old_value else None,
+                new_identifier=new_id if has_identifier else None,
+                field=field,
+                project_id=project_id,
+                workspace_id=workspace_id,
+                comment=f"updated the {field} to" if new_id else f"removed the {field}",
                 epoch=epoch,
             )
         )
@@ -1635,6 +1704,7 @@ def issue_activity(
             "issue.activity.created": create_issue_activity,
             "issue.activity.updated": update_issue_activity,
             "issue.activity.deleted": delete_issue_activity,
+            "epic.activity.updated": update_epic_activity,
             "comment.activity.created": create_comment_activity,
             "comment.activity.updated": update_comment_activity,
             "comment.activity.deleted": delete_comment_activity,

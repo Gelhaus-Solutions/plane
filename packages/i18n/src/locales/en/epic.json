@@ -135,6 +135,15 @@
       "title": "Epics are off in this project",
       "description": "Turn them on in the project's Features; the epics are still there.",
       "action": "Open Features"
+    },
+    "activity": {
+      "lead_set": "set the lead to",
+      "lead_removed": "removed the lead",
+      "wave_set": "set the wave to",
+      "wave_removed": "removed the wave",
+      "size_set": "set the size to",
+      "size_removed": "removed the size",
+      "on": "on"
     }
   }
 }
