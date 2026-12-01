@@ -48,6 +48,7 @@ from plane.db.models import (
 )
 from plane.utils.error_codes import ERROR_CODES
 from plane.utils.order_queryset import PAGE_ORDER_BY_ALLOWLIST, sanitize_order_by
+from plane.utils.uuid import is_valid_uuid
 
 # Local imports
 from ..base import BaseAPIView, BaseViewSet
@@ -143,6 +144,14 @@ class PageViewSet(BaseViewSet):
         )
 
     def create(self, request, slug, project_id):
+        parent = request.data.get("parent")
+        if parent and not (
+            is_valid_uuid(str(parent))
+            and Page.objects.filter(
+                pk=parent, workspace__slug=slug, projects__id=project_id, project_pages__deleted_at__isnull=True
+            ).exists()
+        ):
+            return Response({"error": "The parent must be a page of this project"}, status=status.HTTP_400_BAD_REQUEST)
         serializer = PageSerializer(
             data=request.data,
             context={
