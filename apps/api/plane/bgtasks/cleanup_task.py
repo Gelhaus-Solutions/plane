@@ -9,6 +9,7 @@ from typing import Callable, Iterable
 
 # Django imports
 from django.conf import settings
+from django.db import connection
 from django.utils import timezone
 from django.db.models import F, Window, Subquery
 from django.db.models.functions import RowNumber
@@ -18,6 +19,7 @@ from celery import shared_task
 
 # Module imports
 from plane.db.models import (
+    AUDIT_RETENTION_DAYS,
     AgentSession,
     EmailDelivery,
     EmailNotificationLog,
@@ -249,3 +251,14 @@ def delete_ended_agent_sessions():
         model=AgentSession,
         task_name="Agent Session",
     )
+
+
+@shared_task
+def prune_audit_events():
+    """Delete audit events past the retention (E14, Q8); the table refuses to delete younger ones."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM audit_events WHERE created_at < %s",
+            [timezone.now() - timedelta(days=AUDIT_RETENTION_DAYS)],
+        )
+        return cursor.rowcount

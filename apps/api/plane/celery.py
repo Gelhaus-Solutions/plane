@@ -109,6 +109,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.exporter_expired_task.delete_old_s3_link",
         "schedule": crontab(hour=3, minute=45),  # UTC 03:45
     },
+    "check-every-day-to-prune-audit-events": {
+        "task": "plane.bgtasks.cleanup_task.prune_audit_events",
+        "schedule": crontab(hour=3, minute=50),  # UTC 03:50
+    },
 }
 
 
