@@ -140,7 +140,7 @@ urlpatterns = [
     ),
     path(
         "workspaces/<str:slug>/bots/<uuid:pk>/tokens/<uuid:token_id>/",
-        WorkspaceBotTokenDetailEndpoint.as_view(http_method_names=["delete"]),
+        WorkspaceBotTokenDetailEndpoint.as_view(http_method_names=["patch", "delete"]),
         name="workspace-bot-token",
     ),
     path(

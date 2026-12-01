@@ -132,7 +132,7 @@ class WorkspaceBotTokenEndpoint(_BotMixin, BaseAPIView):
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def post(self, request, slug, pk):
         bot = self.get_bot(slug, pk)
-        serializer = BotTokenSerializer(data=request.data)
+        serializer = BotTokenSerializer(data=request.data, context={"workspace_id": bot.workspace_id})
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         try:
@@ -141,6 +141,9 @@ class WorkspaceBotTokenEndpoint(_BotMixin, BaseAPIView):
             return _bad_request(str(error))
         # The secret is shown once, here
         return Response(BotTokenSecretSerializer(token).data, status=status.HTTP_201_CREATED)
+
+
+TOKEN_EDIT_FIELDS = ("label", "description", "access", "project_ids", "can_delete", "can_close_others")
 
 
 class WorkspaceBotTokenDetailEndpoint(_BotMixin, BaseAPIView):
@@ -153,6 +156,20 @@ class WorkspaceBotTokenDetailEndpoint(_BotMixin, BaseAPIView):
         """Rotate: a new secret with the same settings; the old one stops working."""
         replacement = bots.rotate_token(self.get_token(slug, pk, token_id))
         return Response(BotTokenSecretSerializer(replacement).data, status=status.HTTP_201_CREATED)
+
+    @allow_permission([ROLE.ADMIN], level="WORKSPACE")
+    def patch(self, request, slug, pk, token_id):
+        """Label, description and scopes; the secret, expiry and rate limit stay."""
+        token = self.get_token(slug, pk, token_id)
+        data = {name: request.data[name] for name in TOKEN_EDIT_FIELDS if name in request.data}
+        serializer = BotTokenSerializer(token, data=data, partial=True, context={"workspace_id": token.workspace_id})
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            token = bots.update_token(token, **serializer.validated_data)
+        except BotError as error:
+            return _bad_request(str(error))
+        return Response(BotTokenSerializer(token).data, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def delete(self, request, slug, pk, token_id):

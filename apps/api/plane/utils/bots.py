@@ -24,9 +24,10 @@ from plane.db.models import (
     WorkspaceBot,
     WorkspaceMember,
 )
+from plane.utils.token_scopes import scope_fields
 
 ROLES = (5, 15, 20)
-TOKEN_ACCESS = ("read", "write")
+TOKEN_ACCESS = ("read", "comment", "write")
 SYSTEM_BOT_NAME = "Plane"
 
 
@@ -131,10 +132,20 @@ def delete_bot(bot):
     bot.delete()
 
 
-def issue_token(bot, label="", description="", expired_at=None, access="write", allowed_rate_limit=None):
+def issue_token(
+    bot,
+    label="",
+    description="",
+    expired_at=None,
+    access="write",
+    allowed_rate_limit=None,
+    project_ids=None,
+    can_delete=True,
+    can_close_others=True,
+):
     """A new API token acting as the bot. Its secret is only readable on the returned object."""
     if access not in TOKEN_ACCESS:
-        raise BotError("access must be read or write")
+        raise BotError("access must be read, comment or write")
     return APIToken.objects.create(
         user=bot.user,
         user_type=1,
@@ -144,7 +155,28 @@ def issue_token(bot, label="", description="", expired_at=None, access="write", 
         expired_at=expired_at,
         access=access,
         allowed_rate_limit=allowed_rate_limit or settings.API_KEY_RATE_LIMIT,
+        project_ids=list(project_ids or []),
+        can_delete=can_delete,
+        can_close_others=can_close_others,
     )
+
+
+SCOPE_FIELDS = ("access", "project_ids", "can_delete", "can_close_others")
+
+
+@transaction.atomic
+def update_token(token, **fields):
+    """Change a token's label, description or scopes; a narrower scope reaches the live session tokens derived from
+    it at once."""
+    if "access" in fields and fields["access"] not in TOKEN_ACCESS:
+        raise BotError("access must be read, comment or write")
+    for name, value in fields.items():
+        setattr(token, name, list(value) if name == "project_ids" else value)
+    token.save(update_fields=[*fields, "updated_at"])
+    scope = {name: value for name, value in scope_fields(token).items() if name in fields}
+    if scope:
+        APIToken.objects.filter(derived_from=token, is_active=True).update(**scope)
+    return token
 
 
 @transaction.atomic
@@ -157,9 +189,10 @@ def rotate_token(token):
         label=token.label,
         description=token.description,
         expired_at=token.expired_at,
-        access=token.access,
         allowed_rate_limit=token.allowed_rate_limit,
+        **scope_fields(token),
     )
     token.is_active = False
     token.save(update_fields=["is_active"])
+    APIToken.objects.filter(derived_from=token).update(derived_from=replacement)
     return replacement
