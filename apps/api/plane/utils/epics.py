@@ -111,6 +111,31 @@ def empty_progress():
     return {**{key: 0 for key in PROGRESS_KEYS}, "total": 0}
 
 
+def estimates_by_epic(epic_ids):
+    """The sum of each epic's children's numeric estimates, in scope (everything but cancelled) and done; epics whose
+    children carry no number are left out."""
+    rows = (
+        _children(epic_ids)
+        .exclude(state__group=StateGroup.CANCELLED.value)
+        .filter(estimate_point__isnull=False)
+        .values_list("parent_id", "estimate_point__value", "state__group")
+    )
+    out = {}
+    for parent_id, value, group in rows:
+        try:
+            points = float(value)
+        except (TypeError, ValueError):
+            continue
+        sums = out.setdefault(parent_id, {"total": 0.0, "done": 0.0})
+        sums["total"] += points
+        if group == StateGroup.COMPLETED.value:
+            sums["done"] += points
+    return {
+        parent_id: {key: int(number) if number == int(number) else number for key, number in sums.items()}
+        for parent_id, sums in out.items()
+    }
+
+
 def done_since_by_epic(epic_ids, since):
     """Children finished since a moment, per epic: the pace."""
     rows = (
@@ -201,6 +226,7 @@ def serialize_epics(epics, today=None):
     epics = list(epics.select_related("state").prefetch_related("assignees", "labels").order_by("sequence_id"))
     ids = [epic.id for epic in epics]
     progress = progress_by_epic(ids)
+    estimates = estimates_by_epic(ids)
     since = timezone.now() - timedelta(days=PACE_WINDOW_DAYS)
     done_recently = done_since_by_epic(ids, since)
     updates = latest_update_by_epic(ids)
@@ -231,6 +257,7 @@ def serialize_epics(epics, today=None):
                 "size": detail.size if detail else None,
                 "wave_id": str(detail.wave_id) if detail and detail.wave_id else None,
                 "progress": counts,
+                "estimate": estimates.get(epic.id),
                 "health": update.health if update else derived,
                 "health_source": "update" if update else ("pace" if derived else None),
                 "projected_date": projected,
