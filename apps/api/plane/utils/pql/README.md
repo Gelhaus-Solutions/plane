@@ -85,7 +85,10 @@ Conditions on their own:
   `hasStartAndDueDates()`, `isDraft()`, `isArchived()`, `isIntake()`.
 - Relations, given a key such as `"WEB-5"` or an id: `childOf()` (its sub-items), `parentOf()` (its parent),
   `linkedTo()` (relates to, both directions), `blockedBy()` (items it blocks), `blocks()` (items blocking it),
-  `duplicateOf()` (both directions). Only items in projects the user belongs to resolve.
+  `duplicateOf()` (both directions). `related("<type>", "WEB-5")` takes any relation type as the relation picker
+  names it, read from the matched item: `blocked_by`, `blocking`, `relates_to`, `duplicate`, `start_before`,
+  `start_after`, `finish_before`, `finish_after`, `implemented_by`, `implements`; `related("blocked_by", "WEB-5")`
+  is `blockedBy("WEB-5")`. Only items in projects the user belongs to resolve.
 
 ## Semantics
 

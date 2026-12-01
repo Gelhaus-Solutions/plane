@@ -262,7 +262,7 @@ def _evaluate(node, context):
     if isinstance(node, Call):
         key = node.name.lower()
         if key not in VALUE_FUNCTIONS:
-            if key in PREDICATES or key in RELATION_FUNCTIONS:
+            if key in PREDICATES or key in RELATION_FUNCTIONS or key == "related":
                 raise PQLError(
                     f"{node.name}() is a condition on its own; it cannot be used as a value",
                     node.position,
@@ -880,6 +880,45 @@ RELATION_FUNCTIONS = {
 }
 
 
+# related("<type>", key): the items that stand in that relation to the item, named as the relation picker names them.
+# Stored rows read one way (issue=A, related_issue=B, blocked_by: A is blocked by B); the inverse names read them back.
+RELATION_TYPES = {
+    "blocked_by": ("blocked_by", False),
+    "blocking": ("blocked_by", True),
+    "start_before": ("start_before", False),
+    "start_after": ("start_before", True),
+    "finish_before": ("finish_before", False),
+    "finish_after": ("finish_before", True),
+    "implemented_by": ("implemented_by", False),
+    "implements": ("implemented_by", True),
+}
+SYMMETRIC_RELATION_TYPES = ("relates_to", "duplicate")
+
+
+def _related(call, context):
+    usage = f'{call.name}() takes a relation type and a work item key, as in {call.name}("blocked_by", "WEB-5")'
+    if len(call.args) != 2:
+        raise PQLError(usage, call.position, "invalid_argument")
+    kind = _evaluate(call.args[0], context)
+    if kind.kind != STRING:
+        raise PQLError(usage, call.args[0].position, "invalid_argument")
+    relation = str(kind.value).strip().lower()
+    names = ", ".join(sorted([*RELATION_TYPES, *SYMMETRIC_RELATION_TYPES]))
+    if relation not in RELATION_TYPES and relation not in SYMMETRIC_RELATION_TYPES:
+        raise PQLError(
+            f'Unknown relation type "{kind.value}". Use one of: {names}', call.args[0].position, "invalid_argument"
+        )
+    target = _resolve_issue(Call(call.name, call.args[1:], call.position), context)
+    if relation in SYMMETRIC_RELATION_TYPES:
+        return Q(pk__in=_relations(issue_id=target, relation_type=relation).values("related_issue_id")) | Q(
+            pk__in=_relations(related_issue_id=target, relation_type=relation).values("issue_id")
+        )
+    stored, inverse = RELATION_TYPES[relation]
+    if inverse:
+        return Q(pk__in=_relations(issue_id=target, relation_type=stored).values("related_issue_id"))
+    return Q(pk__in=_relations(related_issue_id=target, relation_type=stored).values("issue_id"))
+
+
 def _resolve_issue(call, context):
     if len(call.args) != 1:
         raise PQLError(
@@ -904,6 +943,8 @@ def _compile_predicate(call, context):
         return PREDICATES[key](context)
     if key in RELATION_FUNCTIONS:
         return RELATION_FUNCTIONS[key](_resolve_issue(call, context))
+    if key == "related":
+        return _related(call, context)
     if key in VALUE_FUNCTIONS:
         raise PQLError(
             f"{call.name}() is a value; compare a field with it, as in assignee = {call.name}()",
