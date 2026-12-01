@@ -19,6 +19,9 @@ compiles it into a Django `Q` over `Issue` (`compiler.py`). `backend.py` applies
 | Public API `GET /api/v1/workspaces/<slug>/work-items/count/` | `?pql=...&group_by=...&sub_group_by=...` |
 | App work item lists: project, cycle, module, archived, workspace views, profile | `?pql=...`, through `PQLFilterBackend`; combines with `filters` by AND |
 
+The public API lists and the count take `pql` up to four times: each query is parsed on its own and they combine with
+AND, so one cannot close another's parentheses.
+
 A query that does not parse or compile returns 400:
 
 ```json
