@@ -6,6 +6,7 @@
 from uuid import uuid4
 
 # Django imports
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.conf import settings
 
@@ -35,12 +36,23 @@ class APIToken(BaseModel):
     user_type = models.PositiveSmallIntegerField(choices=((0, "Human"), (1, "Bot")), default=0)
     workspace = models.ForeignKey("db.Workspace", related_name="api_tokens", on_delete=models.CASCADE, null=True)
     expired_at = models.DateTimeField(blank=True, null=True)
-    # A read token is refused on anything but GET, HEAD and OPTIONS
-    access = models.CharField(max_length=10, choices=(("read", "Read"), ("write", "Write")), default="write")
+    # A read token is refused on anything but GET, HEAD and OPTIONS; a comment token may also comment and ask
+    access = models.CharField(
+        max_length=10, choices=(("read", "Read"), ("comment", "Comment"), ("write", "Write")), default="write"
+    )
+    # Scopes (E34, plane.utils.token_scopes): the projects it reaches (none named: all of the user's), and whether it
+    # may delete and close a work item another agent holds
+    project_ids = ArrayField(models.UUIDField(), default=list, blank=True)
+    can_delete = models.BooleanField(default=True)
+    can_close_others = models.BooleanField(default=True)
     allowed_rate_limit = models.CharField(max_length=255, default="60/min")
     # Set on a token derived for one agent session; the session's writes are attributed to it
     agent_session = models.ForeignKey(
         "db.AgentSession", on_delete=models.CASCADE, null=True, blank=True, related_name="tokens"
+    )
+    # The bot key a session token was derived from; editing the key's scopes narrows its sessions' tokens too
+    derived_from = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name="derived_tokens"
     )
 
     class Meta:

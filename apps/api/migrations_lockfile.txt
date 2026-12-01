@@ -4,6 +4,6 @@
 # A merge conflict here means another PR added a migration to the same app first:
 # merge preview, delete your migration, and run makemigrations again.
 
-db: 0139_merge_upstream_preview
+db: 0140_api_token_scopes
 
 license: 0008_drop_instance_metrics_task
