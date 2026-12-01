@@ -14,6 +14,7 @@ from rest_framework.permissions import SAFE_METHODS
 # Module imports
 from plane.db.models import AgentSession, APIToken
 from plane.utils.agent_sessions import touch
+from plane.utils.token_scopes import enforce as enforce_scopes
 
 
 class APIKeyAuthentication(authentication.BaseAuthentication):
@@ -68,4 +69,6 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
             touch(session)
         request.agent_session = session
         getattr(request, "_request", request).agent_session = session
+        # Projects, comment-only, no delete, no closing another agent's item (E34)
+        enforce_scopes(request, api_token)
         return api_token.user, api_token.token

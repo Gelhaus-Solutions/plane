@@ -6,7 +6,7 @@ import re
 
 from rest_framework import serializers
 
-from plane.db.models import APIToken, ProjectMember, WorkspaceBot, WorkspaceMember
+from plane.db.models import APIToken, Project, ProjectMember, WorkspaceBot, WorkspaceMember
 
 from .base import BaseSerializer
 from .user import UserLiteSerializer
@@ -70,6 +70,9 @@ class BotTokenSerializer(BaseSerializer):
             "label",
             "description",
             "access",
+            "project_ids",
+            "can_delete",
+            "can_close_others",
             "allowed_rate_limit",
             "expired_at",
             "last_used",
@@ -82,6 +85,20 @@ class BotTokenSerializer(BaseSerializer):
         if value and not RATE_LIMIT.match(value):
             raise serializers.ValidationError('Use requests per period, as in "120/min" or "5000/hour"')
         return value
+
+    def validate_project_ids(self, value):
+        """Projects of the bot's workspace, each named once."""
+        project_ids = list(dict.fromkeys(str(project_id) for project_id in value or []))
+        known = {
+            str(project_id)
+            for project_id in Project.objects.filter(
+                pk__in=project_ids, workspace_id=self.context.get("workspace_id")
+            ).values_list("id", flat=True)
+        }
+        unknown = [project_id for project_id in project_ids if project_id not in known]
+        if unknown:
+            raise serializers.ValidationError(f"Not a project of this workspace: {', '.join(unknown)}")
+        return project_ids
 
 
 class BotTokenSecretSerializer(BotTokenSerializer):

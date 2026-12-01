@@ -254,21 +254,24 @@ def on_assignment(row, bot, issue, actor=None, author=None):
 # ------------------------------------------------------------------ reading and acknowledging
 
 
-def inbox_for(session, include_acked=False):
-    """What a session may read: its own messages and its bot's queue, minus the queue messages it wrote itself."""
+def inbox_for(session, include_acked=False, project_ids=None):
+    """What a session may read: its own messages and its bot's queue, minus the queue messages it wrote itself.
+    ``project_ids`` (a token limited to some projects, E34) leaves out messages about other projects' work items."""
     messages = AgentInboxMessage.objects.filter(
         Q(session=session) | Q(session__isnull=True, bot_id=session.bot_id)
     ).exclude(from_session=session)
     if not include_acked:
         messages = messages.filter(acked_at__isnull=True)
+    if project_ids is not None:
+        messages = messages.filter(Q(issue__isnull=True) | Q(issue__project_id__in=project_ids))
     return messages
 
 
-def read(session, after=0, limit=PAGE_SIZE, include_acked=False):
+def read(session, after=0, limit=PAGE_SIZE, include_acked=False, project_ids=None):
     """``(messages, cursor, has_more)``: the next page after ``after``, oldest first."""
     limit = min(max(limit or PAGE_SIZE, 1), MAX_PAGE_SIZE)
     page = list(
-        inbox_for(session, include_acked)
+        inbox_for(session, include_acked, project_ids)
         .filter(seq__gt=after or 0)
         .select_related("issue__project", "actor", "from_session")
         .order_by("seq")[: limit + 1]
@@ -278,12 +281,12 @@ def read(session, after=0, limit=PAGE_SIZE, include_acked=False):
     return page, (page[-1].seq if page else (after or 0)), has_more
 
 
-def acknowledge(session, ids=None, through=None):
+def acknowledge(session, ids=None, through=None, project_ids=None):
     """Mark messages delivered, by id or everything up to a cursor; returns how many were newly acknowledged.
 
-    A queue message goes to whichever session acknowledges it first.
+    A queue message goes to whichever session acknowledges it first; one the session may not read stays for others.
     """
-    messages = inbox_for(session)
+    messages = inbox_for(session, project_ids=project_ids)
     if ids is not None:
         messages = messages.filter(pk__in=ids)
     if through is not None:

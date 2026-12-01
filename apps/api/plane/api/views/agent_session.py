@@ -13,6 +13,7 @@ from plane.app.permissions import ProjectEntityPermission, WorkspaceUserPermissi
 from plane.db.models import AgentSession, Issue, Workspace, WorkspaceMember
 from plane.utils import agent_assignments, agent_inbox, agent_sessions, agent_steering
 from plane.utils.agent_sessions import ClaimConflict, SessionError, claim_progress, session_data, sessions_in
+from plane.utils.token_scopes import limit_to_token_projects, token_project_ids
 
 from .agent_steering import failure
 from .base import BaseAPIView
@@ -234,6 +235,7 @@ class AgentSessionInboxAPIEndpoint(BaseAPIView):
             after=_whole_number(request.GET.get("after")),
             limit=_whole_number(request.GET.get("limit"), agent_inbox.PAGE_SIZE),
             include_acked=request.GET.get("include_acked", "").lower() in ("1", "true"),
+            project_ids=token_project_ids(request),
         )
         return Response(
             {"results": [message_data(m) for m in messages], "cursor": cursor, "has_more": has_more},
@@ -264,7 +266,12 @@ class AgentSessionInboxAckAPIEndpoint(BaseAPIView):
         if through is not None and (not isinstance(through, int) or isinstance(through, bool)):
             return Response({"error": "through must be a whole number"}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
-            {"acked": agent_inbox.acknowledge(session, ids=ids, through=through)}, status=status.HTTP_200_OK
+            {
+                "acked": agent_inbox.acknowledge(
+                    session, ids=ids, through=through, project_ids=token_project_ids(request)
+                )
+            },
+            status=status.HTTP_200_OK,
         )
 
 
@@ -356,6 +363,8 @@ class AgentSessionWorkAPIEndpoint(BaseAPIView):
         if not may_act_on(request, session):
             return Response({"error": "Not this session"}, status=status.HTTP_403_FORBIDDEN)
         named, queue = agent_assignments.work_for(session)
+        named = limit_to_token_projects(named, request, "issue__project_id")
+        queue = limit_to_token_projects(queue, request, "issue__project_id")
         return Response(
             {
                 "assigned": [_work_data(row) for row in named[:PAGE_SIZE]],

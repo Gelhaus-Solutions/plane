@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from plane.db.models import AgentInboxMessage, AgentSession, APIToken, IssueAssignee, WorkItemClaim, WorkspaceBot
 from plane.utils import agent_inbox
+from plane.utils.token_scopes import scope_fields
 
 SESSION_TOKEN_DAYS = 30
 AWAY_AFTER = timedelta(minutes=30)
@@ -93,9 +94,10 @@ def _issue_token(session, key):
         label=f"session {session.name}"[:255],
         description=f"Agent session {session.external_id}",
         expired_at=timezone.now() + timedelta(days=SESSION_TOKEN_DAYS),
-        access=key.access,
         allowed_rate_limit=key.allowed_rate_limit,
         agent_session=session,
+        derived_from=key,
+        **scope_fields(key),
     )
 
 
