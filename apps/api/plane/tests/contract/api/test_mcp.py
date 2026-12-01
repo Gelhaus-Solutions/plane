@@ -346,19 +346,26 @@ class TestWorkItemParts:
         assert not error and "results" in history, history
 
     @pytest.mark.django_db
-    def test_attachments(self, bot_client, project, workspace, monkeypatch):
+    def test_attachments(self, bot, bot_client, project, workspace, create_user, monkeypatch):
         item = new_item(bot_client, project, "Files")
         where = {"project_id": str(project.id), "workitem_id": item["id"]}
-        asset = FileAsset.objects.create(
-            attributes={"name": "spec.pdf", "type": "application/pdf", "size": 10},
-            asset=f"{workspace.id}/spec.pdf",
-            size=10,
-            workspace=workspace,
-            project=project,
-            issue_id=item["id"],
-            entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
-            is_uploaded=True,
-        )
+
+        def attach(name, uploader):
+            asset = FileAsset(
+                attributes={"name": name, "type": "application/pdf", "size": 10},
+                asset=f"{workspace.id}/{name}",
+                size=10,
+                workspace=workspace,
+                project=project,
+                issue_id=item["id"],
+                entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                is_uploaded=True,
+            )
+            # BaseModel.save() takes the creator from the request context unless it is passed
+            asset.save(created_by_id=uploader.id)
+            return asset
+
+        asset = attach("spec.pdf", bot.user)
 
         class Storage:
             def __init__(self, request=None):
@@ -379,6 +386,12 @@ class TestWorkItemParts:
         assert error and "not available on this Plane yet" in message
         error, gone = tool(bot_client, "workitem_attachment", action="delete", attachment_id=str(asset.id), **where)
         assert not error and gone == {"deleted": str(asset.id)}
+
+        # a project member deletes only what it uploaded (upstream WEB-9425)
+        theirs = attach("notes.pdf", create_user)
+        error, message = tool(bot_client, "workitem_attachment", action="delete", attachment_id=str(theirs.id), **where)
+        assert error and "not allowed to delete this attachment" in message
+        assert not FileAsset.objects.get(pk=theirs.pk).is_deleted
 
 
 @pytest.mark.contract
