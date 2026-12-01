@@ -260,6 +260,29 @@ def api(ctx, method, path, query=None, body=None):
     return result.data if result.data is not None else {"ok": True}
 
 
+def _first_row(data):
+    rows = data["results"] if isinstance(data, dict) and isinstance(data.get("results"), list) else [data]
+    return next((row for row in rows if isinstance(row, dict)), None)
+
+
+def api_fields(ctx, path, query, also=()):
+    """A GET whose ``fields`` the API drops silently where it does not know one: here an unknown name is an error
+    that lists the names it knows (``also``: those it gives only when asked)."""
+    names = [name.strip() for name in str(query.get("fields") or "").split(",") if name.strip()]
+    if not names:
+        return api(ctx, "GET", path, {key: value for key, value in query.items() if key != "fields"})
+    data = api(ctx, "GET", path, {**query, "fields": ",".join(names)})
+    row = _first_row(data)
+    unknown = [name for name in names if row is not None and name not in row]
+    if not unknown:
+        return data
+    plain = {key: value for key, value in query.items() if key not in ("fields", "cursor")}
+    if isinstance(data, dict) and "results" in data:
+        plain["per_page"] = 1
+    known = sorted({*(_first_row(api(ctx, "GET", path, plain)) or {}), *also})
+    raise ToolError(f"Unknown fields: {', '.join(unknown)}. Fields: {', '.join(known)}")
+
+
 def failure(result, query=None):
     error = result.data.get("pql") if isinstance(result.data, dict) else None
     if result.status == 400 and isinstance(error, dict) and (query or {}).get("pql"):

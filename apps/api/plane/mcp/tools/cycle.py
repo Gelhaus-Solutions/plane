@@ -7,8 +7,8 @@
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from plane.mcp.tools import Tool, ToolError, api, integer, keep, paging, split_ids, text
-from plane.mcp.tools.workitem import PQL_HELP
+from plane.mcp.tools import Tool, ToolError, api, api_fields, integer, keep, paging, split_ids, text
+from plane.mcp.tools.workitem import ON_REQUEST, PQL_HELP
 
 CYCLE_STATUSES = ("current", "upcoming", "completed", "draft", "incomplete")
 CYCLE_FIELDS = (
@@ -51,7 +51,7 @@ def _list_workitems(ctx, args, field, ident):
     if args.get("pql"):
         pql += f" AND ({args['pql']})"
     query = {**keep(args, WORKITEM_QUERY), **paging(args), "pql": pql}
-    return api(ctx, "GET", _project(ctx, args, "work-items/"), query)
+    return api_fields(ctx, _project(ctx, args, "work-items/"), query, ON_REQUEST)
 
 
 def _manage(ctx, args, path):
