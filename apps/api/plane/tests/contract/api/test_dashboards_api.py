@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from plane.db.models import Issue, Project, ProjectMember, State
+from plane.db.models import APIToken, Issue, Project, ProjectMember, State, User, WorkspaceMember
 
 
 def ago(days):
@@ -87,6 +87,23 @@ class TestDashboardsAPI:
         data = url(workspace, mine.data["id"], "data")
         assert api_key_client.get(data, {"project": str(project.id)}).status_code == status.HTTP_200_OK
         assert api_key_client.get(data, {"project": str(other.id)}).status_code == status.HTTP_400_BAD_REQUEST
+
+    @pytest.mark.django_db
+    def test_a_restricted_guest_counts_only_its_own_items(self, workspace, project):
+        guest = User.objects.create(email="guest@plane.so", username="guest_user")
+        WorkspaceMember.objects.create(workspace=workspace, member=guest, role=15)
+        ProjectMember.objects.create(project=project, member=guest, role=5, is_active=True)
+        own = Issue(name="mine", project=project, workspace=workspace)
+        own.save(created_by_id=guest.id)
+        client = APIClient()
+        client.credentials(HTTP_X_API_KEY=APIToken.objects.create(user=guest, label="guest").token)
+
+        listed = client.post(url(workspace, "chart"), {"chart": "list", "period": "6w"}, format="json")
+        assert listed.status_code == status.HTTP_200_OK, listed.data
+        assert [item["name"] for item in listed.data["items"]] == ["mine"] and listed.data["matched"] == 1
+        Project.objects.filter(pk=project.pk).update(guest_view_all_features=True)
+        everything = client.post(url(workspace, "chart"), {"chart": "number", "period": "6w"}, format="json")
+        assert everything.data["matched"] == 4
 
     @pytest.mark.django_db
     def test_no_key_no_dashboards(self, workspace):

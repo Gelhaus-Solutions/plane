@@ -92,10 +92,13 @@ def clean_config(chart, config):
 class Scope:
     """What every widget of one dashboard counts from, for one viewer."""
 
-    def __init__(self, project_ids, pql, period, context):
+    def __init__(self, project_ids, pql, period, context, own_only=()):
         self.period = period
         self.context = context
         self.base = history_issues(project_ids)
+        if own_only:
+            # in projects where the viewer may see only what it created, only that counts
+            self.base = self.base.filter(~Q(project_id__in=own_only) | Q(created_by_id=context.user_id))
         self.error = None
         if pql and pql.strip():
             try:
