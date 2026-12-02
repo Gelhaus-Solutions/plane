@@ -437,6 +437,7 @@ from plane.mcp.tools import (  # noqa: E402,F401
     custom_properties,
     cycle,
     dashboard,
+    epic,
     inbox,
     intake,
     project,
