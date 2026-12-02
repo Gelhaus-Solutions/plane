@@ -42,6 +42,14 @@ Claude Code gives the bridge `CLAUDE_CODE_SESSION_ID`, `CLAUDE_PROJECT_DIR` and 
 registered with its id, its project directory, the host and git branch, and the Claude Code version. A resumed
 session reopens the same record.
 
+## Inbox channel
+
+With `"PLANE_INBOX_CHANNEL": "1"` in its environment, the bridge reads the session's inbox every 30 seconds and
+tells the session, as a Claude Code channel, how many messages wait and each one's kind and work item key, never
+their text. The agent reads them with `agent_inbox list` and acknowledges them with `agent_inbox ack`; the bridge
+acknowledges nothing. Claude Code loads the channel only in an interactive session started with
+`claude --dangerously-load-development-channels server:plane`.
+
 ## Tests
 
 ```

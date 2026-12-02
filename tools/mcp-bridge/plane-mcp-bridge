@@ -13,6 +13,7 @@ Configuration (environment):
   PLANE_WORKSPACE     the workspace slug
   PLANE_BOT_KEY       the harness bot's key, or PLANE_BOT_KEY_FILE pointing at a file that holds it
                       (default ~/.config/plane/bot-key)
+  PLANE_INBOX_CHANNEL 1 to tell the session, as a Claude Code channel, that inbox messages wait
 Claude Code supplies CLAUDE_CODE_SESSION_ID, CLAUDE_PROJECT_DIR and AI_AGENT to its MCP servers.
 """
 
@@ -37,6 +38,12 @@ RETRY_DELAYS = (1, 2, 4, 8)
 RETRY_STATUSES = (502, 503, 504)
 # Waits between registration attempts after one failed; then every minute.
 REGISTER_DELAYS = (5, 10, 20, 40)
+# How often the inbox is read for the channel, and how many waiting messages one pointer names.
+INBOX_SECONDS = 30
+INBOX_NAMED = 5
+CHANNEL = "claude/channel"
+INBOX_KINDS = ("mention", "comment", "assignment", "handover", "answer")
+WORK_ITEM_KEY = re.compile(r"^[A-Z0-9]{1,12}-[0-9]{1,9}$")
 
 
 class Unreachable(Exception):
@@ -194,14 +201,47 @@ class Plane:
             token = self.token
         return self.request("POST", "/mcp?workspace=%s" % self.workspace, message, token, bearer=True)
 
+    def inbox(self, after):
+        """The session's unacknowledged messages after ``after``, or None without a session or an answer."""
+        with self.lock:
+            session_id, token = self.session_id, self.token
+        if not session_id:
+            return None
+        try:
+            path = "/api/v1/workspaces/%s/agent-sessions/%s/inbox/" % (self.workspace, session_id)
+            status, data = self.request("GET", "%s?after=%d&limit=100" % (path, after), token=token)
+        except Unreachable:
+            return None
+        return data if status == 200 and isinstance(data, dict) else None
+
+
+def pointer(messages):
+    """What the channel says of waiting messages: how many, their kind and work item key, never their text."""
+    named = []
+    for message in messages[:INBOX_NAMED]:
+        kind = message.get("kind") if message.get("kind") in INBOX_KINDS else "message"
+        key = ((message.get("work_item") or {}).get("identifier")) or ""
+        named.append("%s on %s" % (kind, key) if WORK_ITEM_KEY.match(str(key)) else kind)
+    more = len(messages) - len(named)
+    listed = ", ".join(named) + (", and %d more" % more if more else "")
+    count = "1 message waits" if len(messages) == 1 else "%d messages wait" % len(messages)
+    return "%s in your Plane inbox: %s. Read them with agent_inbox list and acknowledge each with agent_inbox ack." % (
+        count,
+        listed,
+    )
+
 
 class Bridge:
-    def __init__(self, plane, who, out=None, sleep=time.sleep):
+    def __init__(self, plane, who, out=None, sleep=time.sleep, channel=False):
         self.plane = plane
         self.who = who
         self.out = out or sys.stdout
         self.sleep = sleep
         self.write_lock = threading.Lock()
+        # The inbox channel (D29): only a pointer that messages wait; the agent reads and acknowledges them itself.
+        self.channel = channel
+        self.initialized = threading.Event()
+        self.pushed = 0
 
     def emit(self, message):
         with self.write_lock:
@@ -232,15 +272,56 @@ class Bridge:
         return status, data, cause
 
     def forward(self, message):
+        if isinstance(message, dict) and message.get("method") == "notifications/initialized":
+            self.initialized.set()
         status, data, cause = self.send(message)
         replies = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
         if status in (200, 202) or (replies and all(isinstance(r, dict) and "jsonrpc" in r for r in replies)):
             for reply in replies:
+                if self.channel and isinstance(message, dict) and message.get("method") == "initialize":
+                    self.declare_channel(reply)
                 self.emit(reply)
             return
         if isinstance(message, dict) and "id" in message and "method" in message:
             why = cause or "Plane answered %s" % (status or "nothing")
             self.emit({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32603, "message": why}})
+
+    @staticmethod
+    def declare_channel(reply):
+        result = reply.get("result") if isinstance(reply, dict) else None
+        if isinstance(result, dict):
+            capabilities = result.setdefault("capabilities", {})
+            if isinstance(capabilities, dict):
+                capabilities.setdefault("experimental", {})[CHANNEL] = {}
+
+    def push_inbox(self):
+        """Tell the session once about each message that arrived since the last pointer."""
+        data = self.plane.inbox(self.pushed)
+        results = (data or {}).get("results") or []
+        messages = [m for m in results if isinstance(m, dict) and isinstance(m.get("seq"), int)]
+        if not messages:
+            return
+        self.pushed = max(m["seq"] for m in messages)
+        self.emit(
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/claude/channel",
+                "params": {"content": pointer(messages), "meta": {"count": str(len(messages))}},
+            }
+        )
+
+    def inbox_pointers(self, stop):
+        # Nothing reaches the session before it said it is initialized.
+        while not self.initialized.is_set():
+            if stop.wait(1):
+                return
+        while True:
+            try:
+                self.push_inbox()
+            except Exception as error:
+                log("could not read the inbox (%s)" % error)
+            if stop.wait(INBOX_SECONDS):
+                return
 
     def heartbeats(self, stop):
         retries = iter(REGISTER_DELAYS)
@@ -259,6 +340,8 @@ class Bridge:
         self.plane.register(self.who)
         stop = threading.Event()
         threading.Thread(target=self.heartbeats, args=(stop,), daemon=True).start()
+        if self.channel:
+            threading.Thread(target=self.inbox_pointers, args=(stop,), daemon=True).start()
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             for line in stream:
                 line = line.strip()
@@ -281,7 +364,8 @@ def main():
     if not (base and workspace and key):
         log("set PLANE_BASE_URL, PLANE_WORKSPACE and PLANE_BOT_KEY (or PLANE_BOT_KEY_FILE)")
         return 2
-    Bridge(Plane(base, workspace, key), identity()).run(sys.stdin)
+    channel = os.environ.get("PLANE_INBOX_CHANNEL", "").strip() == "1"
+    Bridge(Plane(base, workspace, key), identity(), channel=channel).run(sys.stdin)
     return 0
 
 
