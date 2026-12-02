@@ -25,7 +25,9 @@ description_html and comment HTML are stored as given: send <p>text</p>, never e
 Epics are work items of the Epic type: pql `isEpic()` lists them, and `childOf("ENG-7")` lists an epic's work items
 (its sub-items). Older projects may still mark epics with an `epic` label instead.
 For counts and trends (how much work was created, done or resolved over time, by state, priority or assignee) use
-`dashboard chart` with a PQL query instead of paging through work items; `dashboard data` reads a saved dashboard."""
+`dashboard chart` with a PQL query instead of paging through work items; `dashboard data` reads a saved dashboard.
+Before starting on a work item, `workitem_brief` gives it with its parent, relations, latest comments and agent state
+in one call."""
 
 
 def _version():
