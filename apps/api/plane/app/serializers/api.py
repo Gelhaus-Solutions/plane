@@ -22,6 +22,8 @@ class APITokenSerializer(BaseSerializer):
             "is_active",
             "last_used",
             "user_type",
+            # Only registering a session ties a token to it (plane.utils.agent_sessions)
+            "agent_session",
         ]
 
 
