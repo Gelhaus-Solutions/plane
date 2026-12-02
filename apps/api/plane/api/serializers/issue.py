@@ -67,6 +67,8 @@ class IssueSerializer(BaseSerializer):
     type_id = serializers.PrimaryKeyRelatedField(
         source="type", queryset=IssueType.objects.all(), required=False, allow_null=True
     )
+    # the description as plain text, only when ?fields= names it
+    description_stripped = serializers.CharField(read_only=True, allow_null=True)
 
     class Meta:
         model = Issue
@@ -83,7 +85,11 @@ class IssueSerializer(BaseSerializer):
             "archived_at",
             "sequence_id",
         ]
-        exclude = ["description_json", "description_stripped"]
+        exclude = ["description_json"]
+
+    def __init__(self, *args, **kwargs):
+        self._plain_description = "description_stripped" in (kwargs.get("fields") or [])
+        super().__init__(*args, **kwargs)
 
     def _workspace_id(self):
         if self.instance is not None and getattr(self.instance, "workspace_id", None):
@@ -110,6 +116,8 @@ class IssueSerializer(BaseSerializer):
         # is_draft is set when a work item is created, not changed afterwards.
         if self.instance is not None:
             fields["is_draft"].read_only = True
+        if not getattr(self, "_plain_description", False):
+            fields.pop("description_stripped")
         return fields
 
     def validate(self, data):

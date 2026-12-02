@@ -219,6 +219,36 @@ class TestTools:
         assert error and message.startswith("Plane answered 404")
 
     @pytest.mark.django_db
+    def test_fields_return_what_they_name_or_say_which_are_unknown(self, bot_client, project):
+        here = {"project_id": str(project.id)}
+        made = new_item(bot_client, project, "Read me")
+        error, _ = tool(
+            bot_client, "workitem", action="update", workitem_id=made["id"], description_stripped="Plain words", **here
+        )
+        assert not error
+
+        error, whole = tool(bot_client, "workitem", action="retrieve_by_identifier", workitem_identifier="AGT-1")
+        assert not error and "description_stripped" not in whole
+        error, item = tool(
+            bot_client,
+            "workitem",
+            action="retrieve_by_identifier",
+            workitem_identifier="AGT-1",
+            fields="name, description_stripped",
+        )
+        assert not error and item == {"name": "Read me", "description_stripped": "Plain words"}
+        error, listed = tool(bot_client, "workitem", action="list", fields="id,description_stripped", **here)
+        assert not error and listed["results"] == [{"id": made["id"], "description_stripped": "Plain words"}]
+
+        error, message = tool(
+            bot_client, "workitem", action="retrieve", workitem_id=made["id"], fields="name,description", **here
+        )
+        assert error and message.startswith("Unknown fields: description. Fields: ")
+        assert "description_html" in message and "description_stripped" in message
+        error, message = tool(bot_client, "workitem", action="list", fields="title", **here)
+        assert error and message.startswith("Unknown fields: title. Fields: ") and "name" in message
+
+    @pytest.mark.django_db
     def test_catalog_tools(self, bot_client, api_key_client, project, workspace, create_user):
         error, states = tool(bot_client, "state", action="list", project_id=str(project.id))
         assert not error, states

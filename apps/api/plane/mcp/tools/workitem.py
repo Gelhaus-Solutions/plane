@@ -9,6 +9,7 @@ from plane.mcp.tools import (
     Tool,
     ToolError,
     api,
+    api_fields,
     batch,
     create_once,
     integer,
@@ -28,6 +29,8 @@ PQL_HELP = (
 )
 
 LIST_QUERY = ("pql", "order_by", "per_page", "cursor", "expand", "fields", "external_id", "external_source")
+# work item fields the API gives only when `fields` names them
+ON_REQUEST = ("description_stripped",)
 WRITABLE = (
     "name",
     "type_id",
@@ -65,17 +68,18 @@ def _body(args):
 def list_items(ctx, args):
     query = keep(args, LIST_QUERY)
     if args.get("project_id"):
-        return api(ctx, "GET", _items(ctx, args), query)
-    return api(ctx, "GET", f"workspaces/{ctx.slug}/work-items/", query)
+        return api_fields(ctx, _items(ctx, args), query, ON_REQUEST)
+    return api_fields(ctx, f"workspaces/{ctx.slug}/work-items/", query, ON_REQUEST)
 
 
 def list_archived(ctx, args):
     path = f"workspaces/{ctx.slug}/projects/{args['project_id']}/archived-work-items/"
-    return api(ctx, "GET", path, keep(args, LIST_QUERY))
+    return api_fields(ctx, path, keep(args, LIST_QUERY), ON_REQUEST)
 
 
 def retrieve(ctx, args):
-    return api(ctx, "GET", _items(ctx, args) + f"{args['workitem_id']}/", keep(args, ("expand", "fields")))
+    path = _items(ctx, args) + f"{args['workitem_id']}/"
+    return api_fields(ctx, path, keep(args, ("expand", "fields")), ON_REQUEST)
 
 
 def retrieve_by_identifier(ctx, args):
@@ -84,7 +88,7 @@ def retrieve_by_identifier(ctx, args):
     if not match:
         raise ToolError("workitem_identifier is a project key and a number, such as ENG-42")
     path = f"workspaces/{ctx.slug}/work-items/{match.group(1)}-{match.group(2)}/"
-    return api(ctx, "GET", path, keep(args, ("expand", "fields")))
+    return api_fields(ctx, path, keep(args, ("expand", "fields")), ON_REQUEST)
 
 
 def search(ctx, args):
@@ -170,6 +174,8 @@ type_id take UUIDs.
 description_html is stored as given: send real HTML such as <p>text</p>, never escaped text such as &lt;p&gt;.
 Close an item you finished once it is verified: move it to a completed state.
 description_stripped is plain text, wrapped into paragraphs; description_html wins if both are given.
+fields names the keys to return, separated by commas; description_stripped there returns the description as plain
+text.
 On update an empty string leaves a field alone; assignees=[] or labels=[] clear the list; start_date=null or
 target_date=null clear the date.
 A create whose external_source and external_id already exist returns that item, marked "existing": true.
