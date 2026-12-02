@@ -24,6 +24,8 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
     www_authenticate_realm = "api"
     media_type = "application/json"
     auth_header_name = "X-Api-Key"
+    # A read-only token is refused every method that could write
+    refuse_writes = True
 
     def get_api_token(self, request):
         return request.headers.get(self.auth_header_name)
@@ -55,7 +57,7 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
 
         # Validate the API token
         api_token = self.get_valid_token(token)
-        if api_token.access == "read" and request.method not in SAFE_METHODS:
+        if self.refuse_writes and api_token.access == "read" and request.method not in SAFE_METHODS:
             raise PermissionDenied("This API token is read-only")
         # The rate limiter reads a bot token's own limit from here
         request.api_token = api_token

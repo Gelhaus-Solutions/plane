@@ -114,6 +114,17 @@ class TestProtocol:
         )
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
+    @pytest.mark.django_db
+    def test_a_read_only_token_reads_and_its_writes_are_refused(self, bot, project):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Bearer " + bots.issue_token(bot, label="ci", access="read").token)
+        assert rpc(client, "tools/list").status_code == status.HTTP_200_OK
+        error, listed = tool(client, "workitem", action="list", project_id=str(project.id))
+        assert not error and listed["results"] == []
+        error, message = tool(client, "workitem", action="create", project_id=str(project.id), name="Not mine to add")
+        assert error and "read-only" in message
+        assert not Issue.objects.filter(project=project).exists()
+
 
 @pytest.mark.contract
 class TestInterface:
