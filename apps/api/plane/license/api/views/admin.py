@@ -29,8 +29,9 @@ from plane.license.api.serializers import (
     InstanceAdminSerializer,
 )
 from plane.license.models import Instance, InstanceAdmin
+from plane.license.utils.instance_admins import ADMIN_ROLE, promote
 from plane.db.models import User, Profile
-from plane.utils.cache import cache_response, invalidate_cache
+from plane.utils.cache import cache_response, invalidate_cache, invalidate_cache_directly
 from plane.authentication.utils.login import user_login
 from plane.authentication.utils.host import base_host, user_ip
 from plane.authentication.rate_limit import throttle_auth_redirect
@@ -43,17 +44,23 @@ from plane.utils.ip_address import get_client_ip
 from plane.utils.path_validator import get_safe_redirect_url
 
 
+def forget_admin_list(request):
+    """Drop the cached admin list once it changed, so the next read shows the change."""
+    invalidate_cache_directly(path="/api/instances/admins/", user=False, request=request, multiple=True)
+
+
 class InstanceAdminEndpoint(BaseAPIView):
+    """Instance admins (E03): POST promotes a user by email, DELETE demotes one; the last admin stays."""
+
     permission_classes = [InstanceAdminPermission]
 
     @invalidate_cache(path="/api/instances/", user=False)
-    # Create an instance admin
     def post(self, request):
-        email = request.data.get("email", False)
-        role = request.data.get("role", 20)
-
+        email = str(request.data.get("email") or "").strip().lower()
         if not email:
             return Response({"error": "Email is required"}, status=status.HTTP_400_BAD_REQUEST)
+        if request.data.get("role", ADMIN_ROLE) != ADMIN_ROLE:
+            return Response({"error": f"role must be {ADMIN_ROLE}"}, status=status.HTTP_400_BAD_REQUEST)
 
         instance = Instance.objects.first()
         if instance is None:
@@ -62,12 +69,18 @@ class InstanceAdminEndpoint(BaseAPIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Fetch the user
-        user = User.objects.get(email=email)
+        user = User.objects.filter(email=email).first()
+        if user is None:
+            return Response({"error": "No user has this email"}, status=status.HTTP_404_NOT_FOUND)
+        if user.is_bot or not user.is_active:
+            return Response(
+                {"error": "Only an active person can be an instance admin"}, status=status.HTTP_400_BAD_REQUEST
+            )
 
-        instance_admin = InstanceAdmin.objects.create(instance=instance, user=user, role=role)
+        instance_admin, created = promote(instance, user)
+        forget_admin_list(request)
         serializer = InstanceAdminSerializer(instance_admin)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @cache_response(60 * 60 * 2, user=False)
     def get(self, request):
@@ -84,7 +97,16 @@ class InstanceAdminEndpoint(BaseAPIView):
     @invalidate_cache(path="/api/instances/", user=False)
     def delete(self, request, pk):
         instance = Instance.objects.first()
-        InstanceAdmin.objects.filter(instance=instance, pk=pk).delete()
+        with transaction.atomic():
+            # Locked, so two admins demoting each other at once cannot leave none
+            admins = list(InstanceAdmin.objects.select_for_update().filter(instance=instance))
+            target = next((admin for admin in admins if admin.pk == pk), None)
+            if target is None:
+                return Response({"error": "Instance admin not found"}, status=status.HTTP_404_NOT_FOUND)
+            if len(admins) == 1:
+                return Response({"error": "The last instance admin cannot be removed"}, status=status.HTTP_409_CONFLICT)
+            target.delete(soft=False)
+        forget_admin_list(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
