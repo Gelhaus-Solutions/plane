@@ -169,8 +169,9 @@ A work item can be named by its key (ENG-42) wherever workitem_id or parent is a
 (ENG) wherever project_id is; project_id then comes from the key.
 
 priority is a level (urgent, high, medium, low, none) or the name of one of the workspace's priorities
-(`priority list`). state is a state's name (Done), its group (completed) or its id; assignees, labels, parent and
-type_id take UUIDs.
+(`priority list`). state is a state's name (Done), its group (completed) or its id. assignees, add_user_id and
+remove_user_id take members by id, display name, email or full name; labels, add_label_id and remove_label_id take
+labels by id or name; type_id takes a UUID.
 description_html is stored as given: send real HTML such as <p>text</p>, never escaped text such as &lt;p&gt;.
 Close an item you finished once it is verified: move it to a completed state.
 description_stripped is plain text, wrapped into paragraphs; description_html wins if both are given.

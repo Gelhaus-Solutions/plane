@@ -19,8 +19,8 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR =
 INSTRUCTIONS = """Plane work tracking for this workspace.
 
 Find work with `workitem list` and a `pql` filter instead of listing whole projects; read `get_pql_reference` first.
-Name a work item by its key (ENG-42) with `workitem retrieve_by_identifier`. Ids in arguments are UUIDs: resolve names
-with `project list`, `state list`, `label list` or `member list_workspace` first.
+Name a work item by its key (ENG-42) with `workitem retrieve_by_identifier`. Projects, states, labels, members, cycles
+and modules can be named where their ids are asked.
 description_html and comment HTML are stored as given: send <p>text</p>, never escaped text such as &lt;p&gt;.
 Epics are work items of the Epic type: pql `isEpic()` lists them, and `childOf("ENG-7")` lists an epic's work items
 (its sub-items). Older projects may still mark epics with an `epic` label instead.
