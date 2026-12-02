@@ -18,6 +18,8 @@ from plane.license.api.views import (
     InstanceAdminUserSessionEndpoint,
     InstanceWorkSpaceAvailabilityCheckEndpoint,
     InstanceWorkSpaceEndpoint,
+    InstanceUserProjectEndpoint,
+    InstanceUserWorkspaceEndpoint,
     InstanceBotEndpoint,
     InstanceEmailDeliveryEndpoint,
 )
@@ -37,6 +39,26 @@ urlpatterns = [
         name="instance-admins",
     ),
     path("admins/<uuid:pk>/", InstanceAdminEndpoint.as_view(), name="instance-admins"),
+    path(
+        "users/<uuid:pk>/workspaces/",
+        InstanceUserWorkspaceEndpoint.as_view(http_method_names=["post"]),
+        name="instance-user-workspaces",
+    ),
+    path(
+        "users/<uuid:pk>/workspaces/<uuid:workspace_id>/",
+        InstanceUserWorkspaceEndpoint.as_view(http_method_names=["patch", "delete"]),
+        name="instance-user-workspace",
+    ),
+    path(
+        "users/<uuid:pk>/projects/",
+        InstanceUserProjectEndpoint.as_view(http_method_names=["post"]),
+        name="instance-user-projects",
+    ),
+    path(
+        "users/<uuid:pk>/projects/<uuid:project_id>/",
+        InstanceUserProjectEndpoint.as_view(http_method_names=["patch", "delete"]),
+        name="instance-user-project",
+    ),
     path(
         "configurations/",
         InstanceConfigurationEndpoint.as_view(),
