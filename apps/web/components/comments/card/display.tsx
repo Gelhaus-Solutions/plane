@@ -67,6 +67,7 @@ export const CommentCardDisplay = observer(function CommentCardDisplay(props: TC
   // derived values
   const userDetails = getUserDetails(comment?.actor);
   const isBot = !!comment?.actor_detail?.is_bot;
+  const provenance = comment?.provenance ?? (isBot ? "agent" : "human");
   const displayName = isBot
     ? comment?.actor_detail?.first_name || comment?.actor_detail?.display_name
     : (userDetails?.display_name ?? comment?.actor_detail?.display_name);
@@ -146,10 +147,14 @@ export const CommentCardDisplay = observer(function CommentCardDisplay(props: TC
           <span
             className={cn(
               "inline-flex h-4 items-center rounded-[5px] border px-[5px] text-[9.5px] font-semibold tracking-[0.06em] uppercase",
-              isBot ? "border-transparent bg-accent-subtle text-accent-primary" : "border-subtle text-tertiary"
+              {
+                "border-transparent bg-accent-subtle text-accent-primary": provenance === "agent",
+                "border-transparent bg-warning-subtle text-warning-primary": provenance === "external",
+                "border-subtle text-tertiary": provenance === "human",
+              }
             )}
           >
-            {isBot ? t("agents.tag.agent") : t("agents.tag.human")}
+            {t(`agents.tag.${provenance}`)}
           </span>
           {!disabled && (
             <>

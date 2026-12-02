@@ -51,7 +51,8 @@
     },
     "tag": {
       "agent": "Agent",
-      "human": "Human"
+      "human": "Human",
+      "external": "External"
     },
     "worked_on_by": "Worked on by",
     "mention": {
