@@ -5,16 +5,29 @@
 """God mode: every user on the instance, filtered and searched, and one user with their workspaces, projects, sign-in
 sessions and API tokens. Secrets stay out: no password, session key or token value."""
 
+import uuid
 from datetime import datetime
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status
 from rest_framework.response import Response
 
-from plane.db.models import APIToken, ProjectMember, Session, User, WorkspaceMember
+from plane.authentication.adapter.error import AuthenticationException
+from plane.authentication.provider.credentials.magic_code import MagicCodeProvider
+from plane.authentication.utils.host import base_host
+from plane.authentication.utils.password import is_password_strong
+from plane.authentication.views.app.password_management import generate_password_token
+from plane.bgtasks.forgot_password_task import forgot_password
+from plane.bgtasks.magic_link_code_task import magic_link
+from plane.db.models import APIToken, Profile, ProjectMember, Session, User, WorkspaceMember
+from plane.db.models.user import get_default_onboarding
 from plane.license.models import Instance, InstanceAdmin
+from plane.utils.url import contains_url
 
 from .base import BaseAPIView
 
@@ -69,6 +82,9 @@ class InstanceUserEndpoint(BaseAPIView):
     &signed_in_before= &never_signed_in=true &order_by=display_name|email|joined|-joined|last_sign_in|-last_sign_in,
     paged."""
 
+    def post(self, request):
+        return _create(request)
+
     def get(self, request):
         users = User.objects.annotate(is_instance_admin=Exists(_admins().filter(user=OuterRef("pk"))))
         search = request.GET.get("search", "").strip()
@@ -109,6 +125,66 @@ class InstanceUserEndpoint(BaseAPIView):
             default_per_page=50,
             max_per_page=100,
         )
+
+
+def _create(request):
+    """POST: a new person by email, with names; ``password`` sets theirs, ``send`` mails them ``reset_link`` (to set
+    their own) or ``magic_code`` (to sign in); ``skip_onboarding`` marks the onboarding done (E03, PLANE-55)."""
+    body = request.data if isinstance(request.data, dict) else {}
+    unknown = set(body) - {"email", "first_name", "last_name", "display_name", "password", "send", "skip_onboarding"}
+    if unknown:
+        return Response({"error": f"Unknown fields: {', '.join(sorted(unknown))}"}, status=status.HTTP_400_BAD_REQUEST)
+    email = str(body.get("email") or "").strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError:
+        return Response({"error": "A valid email is required"}, status=status.HTTP_400_BAD_REQUEST)
+    names = {field: body.get(field, "") for field in ("first_name", "last_name", "display_name")}
+    if any(not isinstance(value, str) or len(value) > 255 or contains_url(value) for value in names.values()):
+        return Response(
+            {"error": "Names are text of at most 255 characters, without a URL"}, status=status.HTTP_400_BAD_REQUEST
+        )
+    password, send = body.get("password"), body.get("send")
+    if send not in (None, "reset_link", "magic_code"):
+        return Response({"error": "send must be reset_link or magic_code"}, status=status.HTTP_400_BAD_REQUEST)
+    if password is not None and (not isinstance(password, str) or not is_password_strong(password)):
+        return Response({"error": "The password is too weak"}, status=status.HTTP_400_BAD_REQUEST)
+    if User.objects.filter(email=email).exists():
+        return Response({"error": "A user with this email exists"}, status=status.HTTP_409_CONFLICT)
+
+    with transaction.atomic():
+        user = User(
+            email=email,
+            username=uuid.uuid4().hex,
+            first_name=names["first_name"].strip(),
+            last_name=names["last_name"].strip(),
+            display_name=names["display_name"].strip() or User.get_display_name(email),
+            is_password_autoset=password is None,
+        )
+        user.set_password(password if password is not None else uuid.uuid4().hex)
+        user.save()
+        profile = Profile(user=user)
+        if body.get("skip_onboarding") is True:
+            profile.is_onboarded = True
+            profile.onboarding_step = dict.fromkeys(get_default_onboarding(), True)
+        profile.save()
+
+    sent = None
+    if send == "reset_link":
+        uidb64, token = generate_password_token(user=user)
+        forgot_password.delay(user.first_name, user.email, uidb64, token, base_host(request=request, is_app=True))
+        sent = send
+    elif send == "magic_code":
+        try:
+            key, token = MagicCodeProvider(request=request, key=email).initiate()
+            magic_link.delay(email, key, token)
+            sent = send
+        except AuthenticationException as error:
+            return Response(
+                {**_user_row(user), "sent": None, "send_error": error.get_error_dict()},
+                status=status.HTTP_201_CREATED,
+            )
+    return Response({**_user_row(user), "sent": sent}, status=status.HTTP_201_CREATED)
 
 
 class InstanceUserDetailEndpoint(BaseAPIView):
