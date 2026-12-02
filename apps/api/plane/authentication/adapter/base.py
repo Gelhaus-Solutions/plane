@@ -26,6 +26,7 @@ from plane.utils.exception_logger import log_exception
 from plane.utils.host import base_host
 from plane.utils.ip_address import get_client_ip
 from plane.authentication.utils.password import is_password_strong
+from plane.authentication.utils.signup_rules import domain_allowed
 
 from .error import AUTHENTICATION_ERROR_CODES, AuthenticationException
 
@@ -108,6 +109,15 @@ class Adapter:
         if ENABLE_SIGNUP == "0" and not WorkspaceMemberInvite.objects.filter(email=email).exists():
             self.logger.warning("Sign up is disabled and invite is not present")
             # Raise exception
+            raise AuthenticationException(
+                error_code=AUTHENTICATION_ERROR_CODES["SIGNUP_DISABLED"],
+                error_message="SIGNUP_DISABLED",
+                payload={"email": email},
+            )
+
+        # Only the allowed email domains sign up on their own; an invited address always may (E03)
+        if not domain_allowed(email) and not WorkspaceMemberInvite.objects.filter(email=email).exists():
+            self.logger.warning("Sign up from a domain that is not allowed")
             raise AuthenticationException(
                 error_code=AUTHENTICATION_ERROR_CODES["SIGNUP_DISABLED"],
                 error_message="SIGNUP_DISABLED",
