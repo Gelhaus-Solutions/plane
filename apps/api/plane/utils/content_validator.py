@@ -4,6 +4,7 @@
 
 # Python imports
 import base64
+import re
 import nh3
 from plane.utils.exception_logger import log_exception
 from bs4 import BeautifulSoup
@@ -206,6 +207,20 @@ def _compute_html_sanitization_diff(before_html: str, after_html: str):
     except Exception:
         # Best-effort only; if diffing fails we don't block the request
         return {"removed_tags": {}, "removed_attributes": {}}
+
+
+# Markup that arrives escaped (&lt;p&gt;text&lt;/p&gt;) instead of as tags
+ESCAPED_TAG = re.compile(
+    r"\s*&lt;/?(p|div|h[1-6]|ul|ol|li|br|hr|strong|b|em|i|u|s|code|pre|a|blockquote|span|table|img)(\s|/?&gt;)",
+    re.IGNORECASE,
+)
+
+
+def escaped_html_error(field, value):
+    """The error for HTML sent escaped, which would show its tags as text; None for anything else."""
+    if not isinstance(value, str) or "<" in value or not ESCAPED_TAG.match(value):
+        return None
+    return f"{field} is escaped HTML (&lt;p&gt;); send the tags themselves, such as <p>text</p>"
 
 
 def validate_html_content(html_content: str):
