@@ -185,15 +185,12 @@ def _members_of(call, args, context):
         raise PQLError(
             f'membersOf("{scope}:...") is not available; use "project:<project id>"', call.position, "unavailable"
         )
-    return Evaluated(
-        IDS,
-        ProjectMember.objects.filter(
-            workspace_id=context.workspace_id,
-            project_id=_uuid(scope_id, call.position, "a project id"),
-            is_active=True,
-        ).values("member_id"),
-        "user",
-    )
+    project_id = _uuid(scope_id, call.position, "a project id")
+    # Only the caller's projects have members here, so the query cannot read another project's
+    members = ProjectMember.objects.filter(
+        workspace_id=context.workspace_id, project_id=project_id, is_active=True
+    ).filter(project_id__in=context.member_project_ids())
+    return Evaluated(IDS, members.values("member_id"), "user")
 
 
 def _cycles(context, **lookups):

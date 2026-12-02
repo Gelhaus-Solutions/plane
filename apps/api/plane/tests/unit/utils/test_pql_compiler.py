@@ -185,6 +185,11 @@ class TestFields:
         assert names(project, "assignee IS EMPTY", context) == {"gamma"}
         assert names(project, "assignee IS NOT NULL", context) == {"alpha", "beta", "delta"}
 
+    def test_members_of_a_project_the_caller_is_not_in_are_none(self, workspace, project, items, context, other_user):
+        secret = Project.objects.create(name="Secret", identifier="SEC", workspace=workspace)
+        ProjectMember.objects.create(project=secret, member=other_user, role=15, is_active=True)
+        assert names(project, f'assignee IN membersOf("project:{secret.id}")', context) == set()
+
     def test_labels_and_cycles(self, project, items, context):
         bug = items["labels"]["bug"]
         assert names(project, f'label = "{bug.id}"', context) == {"alpha"}

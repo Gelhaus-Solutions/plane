@@ -73,7 +73,7 @@ Values:
 - Dates: `today()`, `now()`, `startOfDay()`, `endOfDay()`, `startOfWeek()`, `endOfWeek()`, `startOfMonth()`,
   `endOfMonth()`, `startOfYear()`, `endOfYear()`, `daysAgo(n)`, `daysFromNow(n)`, `weeksAgo(n)`,
   `weeksFromNow(n)`, `monthsAgo(n)`, `monthsFromNow(n)`. No date arithmetic (`today() - 7`).
-- Users: `currentUser()`, `membersOf("project:<project id>")`, `workspaceMembers()`.
+- Users: `currentUser()`, `membersOf("project:<project id>")` (one of your projects), `workspaceMembers()`.
 - Agent sessions: `currentSession()`, the caller's own session when it uses a session token.
 - Cycles: `activeCycle()`, `completedCycles()`, `upcomingCycles()`.
 - State groups: `openStates()` (backlog, unstarted, started), `closedStates()` (completed, cancelled),
