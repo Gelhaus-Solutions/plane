@@ -203,6 +203,8 @@ def message_data(message):
             {"id": str(message.from_session_id), "name": message.from_session.name} if message.from_session_id else None
         ),
         "body": message.body,
+        # who wrote what the message carries: agent, human, external, or null when Plane did (E34)
+        "provenance": (message.data or {}).get("provenance"),
         "data": message.data,
         "created_at": message.created_at,
         "acked_at": message.acked_at,

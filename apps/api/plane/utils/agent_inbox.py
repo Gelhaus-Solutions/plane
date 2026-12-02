@@ -28,6 +28,7 @@ from plane.db.models import (
 )
 from plane.utils.agent_session_context import active_session_id
 from plane.utils.exception_logger import log_exception
+from plane.utils.provenance import AGENT, ProvenanceResolver
 
 # Held across the insert so that ``seq`` follows commit order; a reader past seq N never misses a lower one
 INBOX_LOCK = 7105028001
@@ -55,8 +56,10 @@ def deliver(
 ):
     """Add one message to a session's inbox, or to the bot's queue when ``session`` is None.
 
-    A message whose ``dedupe_key`` was delivered before is dropped; returns the new message, or None.
+    A message whose ``dedupe_key`` was delivered before is dropped; returns the new message, or None. Its data keeps
+    the provenance of what it carries (E34): agent, human, external, or None when Plane wrote it.
     """
+    data = {**(data or {}), "provenance": _provenance(workspace_id, comment, actor, from_session)}
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [INBOX_LOCK])
@@ -77,6 +80,17 @@ def deliver(
             data=data or {},
             dedupe_key=dedupe_key,
         )
+
+
+def _provenance(workspace_id, comment, actor, from_session):
+    if from_session is not None:
+        return AGENT
+    resolve = ProvenanceResolver()
+    if comment is not None:
+        return resolve.of_comment(comment)
+    if actor is not None:
+        return resolve.of(workspace_id, actor.id)
+    return None
 
 
 # ------------------------------------------------------------------ what comments cause

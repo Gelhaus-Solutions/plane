@@ -27,6 +27,7 @@ from plane.db.models import (
     User,
     EstimatePoint,
 )
+from plane.utils.provenance import resolver
 from plane.utils.priorities import LEVELS, find_priority
 from plane.utils.content_validator import (
     validate_html_content,
@@ -378,6 +379,9 @@ class IssueSerializer(BaseSerializer):
                 data["labels"] = [
                     str(label) for label in IssueLabel.objects.filter(issue=instance).values_list("label_id", flat=True)
                 ]
+        # who last wrote the description: human, agent or external (E34); one work item at a time, not in lists
+        if "description_html" in self.fields and self.parent is None:
+            data["description_provenance"] = resolver(self.context).of_description(instance)
 
         return data
 
@@ -791,6 +795,11 @@ class IssueCommentSerializer(BaseSerializer):
     """
 
     is_member = serializers.BooleanField(read_only=True)
+    # human, agent or external (E34)
+    provenance = serializers.SerializerMethodField()
+
+    def get_provenance(self, obj):
+        return resolver(self.context).of_comment(obj)
 
     class Meta:
         model = IssueComment

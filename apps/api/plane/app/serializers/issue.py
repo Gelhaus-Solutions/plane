@@ -47,6 +47,7 @@ from plane.db.models import (
 )
 from plane.utils import agent_assignments
 from plane.utils.agent_sessions import session_lite
+from plane.utils.provenance import resolver
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
@@ -720,9 +721,14 @@ class IssueCommentSerializer(BaseSerializer):
     comment_reactions = CommentReactionSerializer(read_only=True, many=True)
     is_member = serializers.BooleanField(read_only=True)
     agent_session_detail = serializers.SerializerMethodField()
+    # human, agent or external (E34)
+    provenance = serializers.SerializerMethodField()
 
     def get_agent_session_detail(self, obj):
         return session_lite(obj.agent_session)
+
+    def get_provenance(self, obj):
+        return resolver(self.context).of_comment(obj)
 
     class Meta:
         model = IssueComment
