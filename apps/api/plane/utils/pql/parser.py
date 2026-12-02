@@ -39,6 +39,23 @@ def parse(text):
     return _Parser(text).parse()
 
 
+MAX_QUERIES = 4
+
+
+def parse_all(texts):
+    """Parse several PQL queries, each on its own, into one tree that ANDs them; empty ones are left out.
+
+    Parsed apart, no query can close another's parentheses, so a scope set by the caller's caller holds.
+    """
+    texts = [text for text in texts if text is not None and text.strip()]
+    if len(texts) > MAX_QUERIES:
+        raise PQLError(f"Pass at most {MAX_QUERIES} queries", 0, "too_many_queries")
+    nodes = [parse(text) for text in texts]
+    if not nodes:
+        return None
+    return nodes[0] if len(nodes) == 1 else And(tuple(_flatten(nodes, And)), 0)
+
+
 class _Parser:
     def __init__(self, text):
         self.tokens = lexer.tokenize(text)

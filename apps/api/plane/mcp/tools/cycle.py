@@ -45,11 +45,17 @@ def _changes(args, fields):
     return body
 
 
+def _quoted(value):
+    """A PQL string literal holding ``value`` exactly."""
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _list_workitems(ctx, args, field, ident):
-    """Through the work item list, so the caller's PQL, ordering and paging work as they do there."""
-    pql = f'{field} = "{ident}"'
+    """Through the work item list, so the caller's PQL, ordering and paging work as they do there. The cycle or module
+    and the caller's PQL go as two queries, which the list parses apart and ANDs, so the caller's cannot widen it."""
+    pql = [f"{field} = {_quoted(ident)}"]
     if args.get("pql"):
-        pql += f" AND ({args['pql']})"
+        pql.append(args["pql"])
     query = {**keep(args, WORKITEM_QUERY), **paging(args), "pql": pql}
     return api_fields(ctx, _project(ctx, args, "work-items/"), query, ON_REQUEST)
 

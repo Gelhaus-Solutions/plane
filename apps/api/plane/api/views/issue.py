@@ -95,7 +95,7 @@ from .base import BaseAPIView
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.issue_relation_mapper import get_actual_relation
-from plane.utils.pql.backend import apply_pql
+from plane.utils.pql.backend import apply_pql, pql_params
 from plane.utils.pql.compiler import PQLContext
 from plane.bgtasks.webhook_task import model_activity
 from plane.app.permissions import ROLE
@@ -467,7 +467,7 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 {"filters": "Structured filters are not supported here; filter with the pql parameter instead."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        pql = request.GET.get("pql")
+        pql = pql_params(request)
         pql_context = PQLContext.for_request(request, slug) if pql else None
 
         external_id = request.GET.get("external_id")

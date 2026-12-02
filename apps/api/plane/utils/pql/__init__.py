@@ -7,6 +7,6 @@
 # are imported from their modules so this package stays importable on its own.
 
 from .errors import PQLError
-from .parser import MAX_CONDITIONS, MAX_DEPTH, parse
+from .parser import MAX_CONDITIONS, MAX_DEPTH, MAX_QUERIES, parse, parse_all
 
-__all__ = ["PQLError", "parse", "MAX_CONDITIONS", "MAX_DEPTH"]
+__all__ = ["PQLError", "parse", "parse_all", "MAX_CONDITIONS", "MAX_DEPTH", "MAX_QUERIES"]

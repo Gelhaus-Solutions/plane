@@ -376,7 +376,8 @@ def api_fields(ctx, path, query, also=()):
 def failure(result, query=None):
     error = result.data.get("pql") if isinstance(result.data, dict) else None
     if result.status == 400 and isinstance(error, dict) and (query or {}).get("pql"):
-        fixed = corrected_pql(query["pql"], error)
+        # several queries (a scope, then the caller's): only the caller's is the agent's to fix
+        fixed = corrected_pql(query["pql"][-1] if isinstance(query["pql"], list) else query["pql"], error)
         hint = f"\nCorrected query: {fixed}" if fixed else ""
         return f"PQL error: {error.get('message')}{hint}\nThe syntax is in `get_pql_reference`."
     detail = result.data if result.data is not None else ""
