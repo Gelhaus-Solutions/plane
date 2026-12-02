@@ -25,6 +25,7 @@ from plane.db.models import (
     Module,
     Profile,
     Project,
+    ProjectMember,
     User,
 )
 from plane.utils.build_chart import bot_assigned, build_analytics_chart
@@ -152,12 +153,13 @@ class AnalyticsInsightsEndpoint(BaseAPIView):
     """GET ?tab=overview|work-items|cycles|modules|intake|people&start=&end=&project_ids= (dates as YYYY-MM-DD)."""
 
     def scope(self, slug):
-        """The projects the viewer is an active member of, narrowed to ?project_ids= when given."""
+        """The projects the viewer is an active member of, narrowed to ?project_ids= when given. A project where the
+        viewer is a guest who sees only the items it created is left out: its counts would cover the rest."""
+        memberships = ProjectMember.objects.filter(
+            workspace__slug=slug, member=self.request.user, is_active=True
+        ).exclude(role=ROLE.GUEST.value, project__guest_view_all_features=False)
         projects = Project.objects.filter(
-            workspace__slug=slug,
-            project_projectmember__member=self.request.user,
-            project_projectmember__is_active=True,
-            archived_at__isnull=True,
+            workspace__slug=slug, archived_at__isnull=True, pk__in=memberships.values("project_id")
         )
         wanted = [p for p in self.request.GET.get("project_ids", "").split(",") if p]
         if wanted:
