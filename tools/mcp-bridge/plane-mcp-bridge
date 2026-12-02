@@ -202,14 +202,15 @@ class Plane:
         return self.request("POST", "/mcp?workspace=%s" % self.workspace, message, token, bearer=True)
 
     def inbox(self, after):
-        """The session's unacknowledged messages after ``after``, or None without a session or an answer."""
+        """The session's unacknowledged messages after ``after`` that may wake it (PLANE-262: from an agent, Plane or
+        a member above guest), or None without a session or an answer."""
         with self.lock:
             session_id, token = self.session_id, self.token
         if not session_id:
             return None
         try:
             path = "/api/v1/workspaces/%s/agent-sessions/%s/inbox/" % (self.workspace, session_id)
-            status, data = self.request("GET", "%s?after=%d&limit=100" % (path, after), token=token)
+            status, data = self.request("GET", "%s?after=%d&limit=100&wakes=true" % (path, after), token=token)
         except Unreachable:
             return None
         return data if status == 200 and isinstance(data, dict) else None
@@ -298,10 +299,13 @@ class Bridge:
         """Tell the session once about each message that arrived since the last pointer."""
         data = self.plane.inbox(self.pushed)
         results = (data or {}).get("results") or []
-        messages = [m for m in results if isinstance(m, dict) and isinstance(m.get("seq"), int)]
+        read = [m for m in results if isinstance(m, dict) and isinstance(m.get("seq"), int)]
+        if read:
+            self.pushed = max(m["seq"] for m in read)
+        # A guest's or an outsider's words wait for the agent to read its inbox, also from a Plane that ignores wakes.
+        messages = [m for m in read if m.get("wakes") is True]
         if not messages:
             return
-        self.pushed = max(m["seq"] for m in messages)
         self.emit(
             {
                 "jsonrpc": "2.0",
