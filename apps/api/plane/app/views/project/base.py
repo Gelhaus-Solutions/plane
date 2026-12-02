@@ -43,6 +43,7 @@ from plane.db.models.intake import IntakeIssueStatus
 from plane.utils.state_groups import default_states
 from plane.utils.host import base_host
 from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_order_by
+from plane.utils.audit import record
 
 
 class ProjectViewSet(BaseViewSet):
@@ -385,6 +386,12 @@ class ProjectViewSet(BaseViewSet):
         ):
             project = Project.objects.get(pk=pk, workspace__slug=slug)
             project.delete()
+            record(
+                "project.deleted",
+                workspace_id=project.workspace_id,
+                target=project,
+                target_label=f"{project.identifier} {project.name}",
+            )
             webhook_activity.delay(
                 event="project",
                 verb="deleted",

@@ -76,6 +76,20 @@ AUTHENTICATION_ERROR_CODES = {
 }
 
 
+def _record_failure(error_message, payload):
+    """Every refused sign-in or sign-up is an audit event (E14), named by its error and the email tried; never let the
+    log stop the answer."""
+    try:
+        from plane.utils.audit import record
+
+        email = payload.get("email", "") if isinstance(payload, dict) else ""
+        record("auth.failed", target_type="email", target_label=email, after={"error": error_message})
+    except Exception as error:
+        from plane.utils.exception_logger import log_exception
+
+        log_exception(error)
+
+
 class AuthenticationException(Exception):
     error_code = None
     error_message = None
@@ -85,6 +99,7 @@ class AuthenticationException(Exception):
         self.error_code = error_code
         self.error_message = error_message
         self.payload = payload
+        _record_failure(error_message, payload)
 
     def get_error_dict(self):
         error = {"error_code": self.error_code, "error_message": self.error_message}

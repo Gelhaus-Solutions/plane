@@ -49,6 +49,11 @@ from plane.license.utils.instance_value import get_configuration_value
 from plane.bgtasks.workspace_seed_task import workspace_seed
 from plane.utils.url import contains_url
 from plane.utils.csv_utils import sanitize_csv_row
+from plane.utils.audit import record
+
+
+# What a workspace's settings change records (E14); the logo and other display props are left out
+AUDITED_WORKSPACE_FIELDS = ("name", "slug", "organization_size", "timezone", "owner_id")
 
 
 class WorkSpaceViewSet(BaseViewSet):
@@ -156,7 +161,22 @@ class WorkSpaceViewSet(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def partial_update(self, request, *args, **kwargs):
-        return super().partial_update(request, *args, **kwargs)
+        workspace = self.get_object()
+        before = {field: getattr(workspace, field) for field in AUDITED_WORKSPACE_FIELDS}
+        response = super().partial_update(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK:
+            workspace.refresh_from_db()
+            changed = [field for field in AUDITED_WORKSPACE_FIELDS if getattr(workspace, field) != before[field]]
+            if changed:
+                record(
+                    "workspace.updated",
+                    workspace_id=workspace.id,
+                    target=workspace,
+                    target_label=workspace.slug,
+                    before={field: before[field] for field in changed},
+                    after={field: getattr(workspace, field) for field in changed},
+                )
+        return response
 
     def remove_last_workspace_ids_from_user_settings(self, id: uuid.UUID) -> None:
         """
@@ -170,7 +190,9 @@ class WorkSpaceViewSet(BaseViewSet):
         # Get the workspace
         workspace = self.get_object()
         self.remove_last_workspace_ids_from_user_settings(workspace.id)
-        return super().destroy(request, *args, **kwargs)
+        response = super().destroy(request, *args, **kwargs)
+        record("workspace.deleted", workspace_id=workspace.id, target=workspace, target_label=workspace.slug)
+        return response
 
 
 class UserWorkSpacesEndpoint(BaseAPIView):

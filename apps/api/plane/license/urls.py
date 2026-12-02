@@ -5,6 +5,7 @@
 from django.urls import path
 
 from plane.license.api.views import (
+    InstanceAuditEventEndpoint,
     EmailCredentialCheckEndpoint,
     InstanceAdminEndpoint,
     InstanceAdminSignInEndpoint,
@@ -24,6 +25,7 @@ from plane.license.api.views import (
 
 urlpatterns = [
     path("", InstanceEndpoint.as_view(), name="instance"),
+    path("audit-events/", InstanceAuditEventEndpoint.as_view(), name="instance-audit-events"),
     path("admins/", InstanceAdminEndpoint.as_view(), name="instance-admins"),
     path("admins/me/", InstanceAdminUserMeEndpoint.as_view(), name="instance-admins"),
     path(
