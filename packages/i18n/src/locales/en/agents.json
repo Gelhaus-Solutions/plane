@@ -116,6 +116,7 @@
       "acknowledged": "acknowledged",
       "waiting": "not taken yet",
       "via_queue": "via the queue",
+      "not_pushed": "not pushed",
       "holds_none": "This session holds no work item.",
       "claimed_note": "Claimed {when}, nobody else can claim it while this session is live.",
       "items_none": "This session has not touched a work item.",

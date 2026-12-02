@@ -116,6 +116,7 @@
       "acknowledged": "bestätigt",
       "waiting": "noch nicht abgeholt",
       "via_queue": "über die Warteschlange",
+      "not_pushed": "nicht gepusht",
       "holds_none": "Diese Session hält kein Arbeitselement.",
       "claimed_note": "Beansprucht {when}, niemand sonst kann es beanspruchen, solange diese Session live ist.",
       "items_none": "Diese Session hat noch kein Arbeitselement angefasst.",
