@@ -17,6 +17,7 @@ from plane.license.api.views import (
     InstanceAdminSignOutEndpoint,
     InstanceAdminUserSessionEndpoint,
     InstanceWorkSpaceAvailabilityCheckEndpoint,
+    InstanceWorkSpaceDetailEndpoint,
     InstanceWorkSpaceEndpoint,
     InstanceBotEndpoint,
     InstanceEmailDeliveryEndpoint,
@@ -73,6 +74,11 @@ urlpatterns = [
         name="instance-workspace-availability",
     ),
     path("workspaces/", InstanceWorkSpaceEndpoint.as_view(), name="instance-workspace"),
+    path(
+        "workspaces/<uuid:pk>/",
+        InstanceWorkSpaceDetailEndpoint.as_view(http_method_names=["get", "patch"]),
+        name="instance-workspace-detail",
+    ),
     path(
         "email-deliveries/",
         InstanceEmailDeliveryEndpoint.as_view(http_method_names=["get"]),
