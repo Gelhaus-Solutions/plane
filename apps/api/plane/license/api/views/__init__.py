@@ -28,6 +28,8 @@ from .workspace import (
     InstanceWorkSpaceEndpoint,
 )
 
+from .membership import InstanceUserProjectEndpoint, InstanceUserWorkspaceEndpoint
+
 
 from .bot import InstanceBotEndpoint
 from .mail import InstanceEmailDeliveryEndpoint
