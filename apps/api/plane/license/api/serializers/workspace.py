@@ -54,4 +54,5 @@ class WorkspaceSerializer(BaseSerializer):
             "updated_at",
             "owner",
             "logo_url",
+            "mcp_enabled",
         ]
