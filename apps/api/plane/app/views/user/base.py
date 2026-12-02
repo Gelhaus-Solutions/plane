@@ -9,7 +9,7 @@ import logging
 import secrets
 
 # Django imports
-from django.db.models import Case, Count, IntegerField, Q, When
+from django.db.models import Exists, OuterRef
 from django.contrib.auth import logout
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -59,6 +59,12 @@ logger = logging.getLogger("plane")
 # Email-change codes issued per target address, across all accounts, per window.
 EMAIL_UPDATE_CODES_PER_TARGET = 5
 EMAIL_UPDATE_CODES_WINDOW = 3600
+
+
+def _others_in(model, scope, user):
+    """Whether another active admin, and any other active member, shares each of the user's memberships."""
+    others = model.objects.filter(**{scope: OuterRef(scope)}, is_active=True).exclude(member=user)
+    return {"other_admin_exists": Exists(others.filter(role=20)), "other_member_exists": Exists(others)}
 
 
 class UserEndpoint(BaseViewSet):
@@ -289,47 +295,29 @@ class UserEndpoint(BaseViewSet):
         projects_to_deactivate = []
         workspaces_to_deactivate = []
 
-        projects = ProjectMember.objects.filter(member=request.user, is_active=True).annotate(
-            other_admin_exists=Count(
-                Case(
-                    When(Q(role=20, is_active=True) & ~Q(member=request.user), then=1),
-                    default=0,
-                    output_field=IntegerField(),
-                )
-            ),
-            total_members=Count("id"),
+        projects = ProjectMember.objects.filter(member=user, is_active=True).annotate(
+            **_others_in(ProjectMember, "project_id", user)
         )
-
         for project in projects:
-            if project.other_admin_exists > 0 or (project.total_members == 1):
-                project.is_active = False
-                projects_to_deactivate.append(project)
-            else:
+            if project.role == 20 and not project.other_admin_exists and project.other_member_exists:
                 return Response(
                     {"error": "You cannot deactivate account as you are the only admin in some projects."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            project.is_active = False
+            projects_to_deactivate.append(project)
 
-        workspaces = WorkspaceMember.objects.filter(member=request.user, is_active=True).annotate(
-            other_admin_exists=Count(
-                Case(
-                    When(Q(role=20, is_active=True) & ~Q(member=request.user), then=1),
-                    default=0,
-                    output_field=IntegerField(),
-                )
-            ),
-            total_members=Count("id"),
+        workspaces = WorkspaceMember.objects.filter(member=user, is_active=True).annotate(
+            **_others_in(WorkspaceMember, "workspace_id", user)
         )
-
         for workspace in workspaces:
-            if workspace.other_admin_exists > 0 or (workspace.total_members == 1):
-                workspace.is_active = False
-                workspaces_to_deactivate.append(workspace)
-            else:
+            if workspace.role == 20 and not workspace.other_admin_exists and workspace.other_member_exists:
                 return Response(
                     {"error": "You cannot deactivate account as you are the only admin in some workspaces."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            workspace.is_active = False
+            workspaces_to_deactivate.append(workspace)
 
         ProjectMember.objects.bulk_update(projects_to_deactivate, ["is_active"], batch_size=100)
 
