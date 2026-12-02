@@ -52,6 +52,19 @@ def resolve_workspace(request):
     raise ToolError("Name the workspace: connect to /mcp?workspace=<slug>")
 
 
+def refusal(payload, message):
+    """A 403 that answers every request in ``payload`` with ``message`` under its own id, so each call ends."""
+    batch = payload if isinstance(payload, list) else [payload]
+    replies = [
+        server.rpc_error(one["id"], server.INVALID_REQUEST, message)
+        for one in batch
+        if isinstance(one, dict) and "id" in one
+    ] or [server.rpc_error(None, server.INVALID_REQUEST, message)]
+    if isinstance(payload, list):
+        return JsonResponse(replies, safe=False, status=403)
+    return JsonResponse(replies[0], status=403)
+
+
 class MCPEndpoint(APIView):
     authentication_classes = [BearerKeyAuthentication, APIKeyAuthentication]
     permission_classes = [IsAuthenticated]
@@ -72,13 +85,20 @@ class MCPEndpoint(APIView):
         except ValueError:
             return JsonResponse(server.rpc_error(None, server.PARSE_ERROR, "Parse error"), status=400)
 
+        try:
+            workspace = resolve_workspace(request)
+        except ToolError:
+            workspace = None  # a tool that needs one says how to name it
+        if workspace is not None and not workspace.mcp_enabled:
+            return refusal(payload, f"MCP is turned off for workspace {workspace.slug}")
+
         context = {}
 
         def ctx_factory():
             if "ctx" not in context:
                 context["ctx"] = Context(
                     token=request.auth,
-                    workspace=resolve_workspace(request),
+                    workspace=workspace or resolve_workspace(request),
                     host=request.get_host(),
                     secure=request.is_secure(),
                     user=request.user,

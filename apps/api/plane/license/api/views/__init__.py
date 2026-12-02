@@ -24,6 +24,7 @@ from .admin import (
 
 from .workspace import (
     InstanceWorkSpaceAvailabilityCheckEndpoint,
+    InstanceWorkSpaceDetailEndpoint,
     InstanceWorkSpaceEndpoint,
 )
 
