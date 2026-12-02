@@ -15,6 +15,7 @@ from plane.utils.agent_steering import Conflict, SessionError
 from plane.utils.host import base_host
 
 from .base import BaseAPIView
+from .issue import guest_cannot_view_issue
 
 PAGE_SIZE = 100
 
@@ -35,10 +36,14 @@ def body_of(request):
     return request.data if isinstance(request.data, dict) else {}
 
 
-def work_item(slug, project_id, issue_id):
-    return Issue.issue_objects.select_related("project", "state").get(
+def work_item(request, slug, project_id, issue_id):
+    issue = Issue.issue_objects.select_related("project", "state").get(
         workspace__slug=slug, project_id=project_id, pk=issue_id
     )
+    # a restricted guest sees only the items it created, here as on the item itself
+    if guest_cannot_view_issue(request.user.id, issue, slug):
+        raise Issue.DoesNotExist()
+    return issue
 
 
 class WorkItemAgentActivityAPIEndpoint(BaseAPIView):
@@ -48,12 +53,12 @@ class WorkItemAgentActivityAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def get(self, request, slug, project_id, issue_id):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(request, slug, project_id, issue_id)
         entries = agent_steering.activity_for(issue, request.GET.get("kind"))[:PAGE_SIZE]
         return Response({"results": [agent_steering.activity_data(entry) for entry in entries]}, status=200)
 
     def post(self, request, slug, project_id, issue_id):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(request, slug, project_id, issue_id)
         body = body_of(request)
         try:
             entry = agent_steering.log(
@@ -76,7 +81,7 @@ class WorkItemReviewAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def post(self, request, slug, project_id, issue_id):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(request, slug, project_id, issue_id)
         try:
             review, moved = agent_steering.request_review(
                 issue,
@@ -100,12 +105,12 @@ class WorkItemQuestionListAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def get(self, request, slug, project_id, issue_id):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(request, slug, project_id, issue_id)
         questions = agent_steering.questions_for(issue, request.GET.get("status"))[:PAGE_SIZE]
         return Response({"results": [agent_steering.question_data(question) for question in questions]}, status=200)
 
     def post(self, request, slug, project_id, issue_id):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(request, slug, project_id, issue_id)
         body = body_of(request)
         try:
             question = agent_steering.ask(
@@ -130,7 +135,7 @@ class WorkItemQuestionAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _question(self, slug, project_id, issue_id, pk):
-        issue = work_item(slug, project_id, issue_id)
+        issue = work_item(self.request, slug, project_id, issue_id)
         return agent_steering.questions_for(issue).filter(pk=pk).first()
 
     def get(self, request, slug, project_id, issue_id, pk):

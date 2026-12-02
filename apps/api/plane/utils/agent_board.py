@@ -29,12 +29,11 @@ BODY_LIMIT = 300
 
 
 def visible_project_ids(user, slug):
-    return {
-        str(project_id)
-        for project_id in ProjectMember.objects.filter(workspace__slug=slug, member=user, is_active=True).values_list(
-            "project_id", flat=True
-        )
-    }
+    """Projects whose work items the viewer sees in full: a guest limited to its own items there is left out."""
+    memberships = ProjectMember.objects.filter(workspace__slug=slug, member=user, is_active=True).exclude(
+        role=5, project__guest_view_all_features=False
+    )
+    return {str(project_id) for project_id in memberships.values_list("project_id", flat=True)}
 
 
 def item_ref(issue):
