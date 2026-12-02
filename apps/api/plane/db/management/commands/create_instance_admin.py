@@ -6,7 +6,8 @@
 from django.core.management.base import BaseCommand, CommandError
 
 # Module imports
-from plane.license.models import Instance, InstanceAdmin
+from plane.license.models import Instance
+from plane.license.utils.instance_admins import promote
 from plane.db.models import User
 
 
@@ -31,13 +32,13 @@ class Command(BaseCommand):
             # Get the instance
             instance = Instance.objects.last()
 
-            # Get or create an instance admin
-            _, created = InstanceAdmin.objects.get_or_create(user=user, instance=instance, role=20)
-
-            if not created:
-                raise CommandError("The provided email is already an instance admin.")
-
-            self.stdout.write(self.style.SUCCESS("Successfully created the admin"))
+            # Get or create an instance admin, also after an earlier demotion
+            _, created = promote(instance, user)
         except Exception as e:
             print(e)
             raise CommandError("Failed to create the instance admin.")
+
+        if not created:
+            raise CommandError("The provided email is already an instance admin.")
+
+        self.stdout.write(self.style.SUCCESS("Successfully created the admin"))
