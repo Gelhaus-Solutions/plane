@@ -12,6 +12,14 @@ from .configuration import (
     DisableEmailFeatureEndpoint,
 )
 
+from .user_actions import (
+    InstanceUserDeactivateEndpoint,
+    InstanceUserPasswordResetEndpoint,
+    InstanceUserProfileEndpoint,
+    InstanceUserReactivateEndpoint,
+    InstanceUserSignOutEndpoint,
+)
+
 
 from .admin import (
     InstanceAdminEndpoint,
