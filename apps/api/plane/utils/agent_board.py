@@ -258,6 +258,8 @@ def panel(session, visible):
                 "actor": message.actor.display_name if message.actor_id else None,
                 "from_session": _session_ref(message.from_session) if message.from_session_id else None,
                 "queue": message.session_id is None,
+                # False: held back from the session's transports (PLANE-262); None: delivered before the rule
+                "wakes": (message.data or {}).get("wakes"),
                 "at": message.created_at,
                 "acked_at": message.acked_at,
             }

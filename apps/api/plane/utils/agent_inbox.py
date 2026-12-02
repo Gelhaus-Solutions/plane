@@ -28,7 +28,7 @@ from plane.db.models import (
 )
 from plane.utils.agent_session_context import active_session_id
 from plane.utils.exception_logger import log_exception
-from plane.utils.provenance import AGENT, ProvenanceResolver
+from plane.utils.provenance import AGENT, ProvenanceResolver, may_wake
 
 # Held across the insert so that ``seq`` follows commit order; a reader past seq N never misses a lower one
 INBOX_LOCK = 7105028001
@@ -57,9 +57,17 @@ def deliver(
     """Add one message to a session's inbox, or to the bot's queue when ``session`` is None.
 
     A message whose ``dedupe_key`` was delivered before is dropped; returns the new message, or None. Its data keeps
-    the provenance of what it carries (E34): agent, human, external, or None when Plane wrote it.
+    the provenance of what it carries (E34): agent, human, external, or None when Plane wrote it; and whether it may
+    wake the session (``wakes``, PLANE-262): a transport pushes only those, the rest wait to be read.
     """
-    data = {**(data or {}), "provenance": _provenance(workspace_id, comment, actor, from_session)}
+    provenance = _provenance(workspace_id, comment, actor, from_session)
+    author_id = comment.actor_id if comment is not None else getattr(actor, "id", None)
+    project_id = issue.project_id if issue is not None else None
+    data = {
+        **(data or {}),
+        "provenance": provenance,
+        "wakes": may_wake(provenance, workspace_id, project_id, author_id),
+    }
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [INBOX_LOCK])
@@ -278,12 +286,17 @@ def inbox_for(session, include_acked=False):
     return messages
 
 
-def read(session, after=0, limit=PAGE_SIZE, include_acked=False):
-    """``(messages, cursor, has_more)``: the next page after ``after``, oldest first."""
+def read(session, after=0, limit=PAGE_SIZE, include_acked=False, wakes=None):
+    """``(messages, cursor, has_more)``: the next page after ``after``, oldest first; ``wakes`` True or False keeps
+    only the messages that may wake the session, or only those that wait."""
     limit = min(max(limit or PAGE_SIZE, 1), MAX_PAGE_SIZE)
+    messages = inbox_for(session, include_acked)
+    if wakes is True:
+        messages = messages.filter(data__wakes=True)
+    elif wakes is False:
+        messages = messages.filter(Q(data__wakes=False) | Q(data__wakes__isnull=True))
     page = list(
-        inbox_for(session, include_acked)
-        .filter(seq__gt=after or 0)
+        messages.filter(seq__gt=after or 0)
         .select_related("issue__project", "actor", "from_session")
         .order_by("seq")[: limit + 1]
     )

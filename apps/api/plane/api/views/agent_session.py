@@ -205,6 +205,8 @@ def message_data(message):
         "body": message.body,
         # who wrote what the message carries: agent, human, external, or null when Plane did (E34)
         "provenance": (message.data or {}).get("provenance"),
+        # whether a transport may push it into the session (PLANE-262); null when delivered before the rule
+        "wakes": (message.data or {}).get("wakes"),
         "data": message.data,
         "created_at": message.created_at,
         "acked_at": message.acked_at,
@@ -218,8 +220,15 @@ def _whole_number(value, default=0):
         return default
 
 
+def _flag(value):
+    """True, False, or None when the query parameter is absent or neither."""
+    value = (value or "").lower()
+    return True if value in ("1", "true") else False if value in ("0", "false") else None
+
+
 class AgentSessionInboxAPIEndpoint(BaseAPIView):
-    """What Plane has for a session, oldest first, after a cursor (D18). Reading is also a sign of life."""
+    """What Plane has for a session, oldest first, after a cursor (D18). Reading is also a sign of life. A transport
+    passes ``wakes=true`` to see only what it may push (PLANE-262)."""
 
     permission_classes = [WorkspaceUserPermission]
 
@@ -236,6 +245,7 @@ class AgentSessionInboxAPIEndpoint(BaseAPIView):
             after=_whole_number(request.GET.get("after")),
             limit=_whole_number(request.GET.get("limit"), agent_inbox.PAGE_SIZE),
             include_acked=request.GET.get("include_acked", "").lower() in ("1", "true"),
+            wakes=_flag(request.GET.get("wakes")),
         )
         return Response(
             {"results": [message_data(m) for m in messages], "cursor": cursor, "has_more": has_more},
