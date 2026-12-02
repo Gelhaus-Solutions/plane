@@ -240,3 +240,44 @@ Tool(
         "batch_update": (("items",), batch("workitem", "update", "work item")),
     },
 )
+
+
+# ---------------------------------------------------------------------- bulk
+
+
+def bulk(ctx, args):
+    changes = args.get("set")
+    if not isinstance(changes, dict) or not changes:
+        raise ToolError('set is an object with the fields to change, such as {"state": "Done"}')
+    changes = dict(changes)
+    if changes.get("state"):
+        changes["state"] = resolve_state(ctx, args["project_id"], changes["state"])
+    for name in ("add_assignees", "remove_assignees", "add_labels", "remove_labels"):
+        if isinstance(changes.get(name), str):
+            changes[name] = split_ids(changes[name])
+    body = {"pql": args["pql"], "set": changes, "dry_run": args.get("dry_run", True) is not False}
+    if args.get("limit"):
+        body["limit"] = args["limit"]
+    return api(ctx, "POST", _items(ctx, args) + "bulk/", body=body)
+
+
+Tool(
+    "workitem_bulk",
+    """Change every work item of a project that a PQL query matches, in one call.
+
+project_id and pql name the items; set holds the change: state (a name, group or id), priority, start_date,
+target_date, parent, estimate_point, type_id, and add_assignees, remove_assignees, add_labels, remove_labels (ids).
+dry_run is true unless you pass false: it answers with how many items match, a sample and any error the change would
+meet, and changes nothing. limit (default 100, at most 200) refuses a query that matches more.
+pql: """
+    + PQL_HELP,
+    {
+        "project_id": text(),
+        "pql": text(),
+        "set": optional("object"),
+        "dry_run": {"default": True, "type": "boolean"},
+        "limit": integer(),
+    },
+    {"read": (("project_id", "pql", "set"), bulk)},
+    action_param=False,
+)

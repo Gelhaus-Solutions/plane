@@ -89,3 +89,4 @@ from .property import (
     WorkItemPropertyValueAPIEndpoint,
     WorkItemPropertyValuesAPIEndpoint,
 )
+from .work_item_bulk import WorkItemBulkAPIEndpoint
