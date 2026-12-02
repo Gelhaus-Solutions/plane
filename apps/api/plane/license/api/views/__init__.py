@@ -31,3 +31,4 @@ from .workspace import (
 
 from .bot import InstanceBotEndpoint
 from .mail import InstanceEmailDeliveryEndpoint
+from .user import InstanceUserDetailEndpoint, InstanceUserEndpoint

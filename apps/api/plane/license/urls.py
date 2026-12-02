@@ -21,6 +21,8 @@ from plane.license.api.views import (
     InstanceWorkSpaceEndpoint,
     InstanceBotEndpoint,
     InstanceEmailDeliveryEndpoint,
+    InstanceUserDetailEndpoint,
+    InstanceUserEndpoint,
 )
 
 urlpatterns = [
@@ -80,6 +82,8 @@ urlpatterns = [
         InstanceEmailDeliveryEndpoint.as_view(http_method_names=["get"]),
         name="instance-email-deliveries",
     ),
+    path("users/", InstanceUserEndpoint.as_view(), name="instance-users"),
+    path("users/<uuid:pk>/", InstanceUserDetailEndpoint.as_view(), name="instance-user"),
     path("bots/", InstanceBotEndpoint.as_view(http_method_names=["get"]), name="instance-bots"),
     path("bots/<uuid:pk>/", InstanceBotEndpoint.as_view(http_method_names=["patch"]), name="instance-bot"),
 ]
