@@ -7,9 +7,9 @@ parent, relations, sub-items, latest comments, links, and where agents stand on 
 
 from django.db.models import Q
 
-from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, IssueLink, IssueRelation
+from plane.db.models import CodeLink, Issue, IssueAssignee, IssueComment, IssueLabel, IssueLink, IssueRelation
 from plane.db.models.issue import IssueRelationChoices
-from plane.utils import agent_assignments, agent_steering
+from plane.utils import agent_assignments, agent_steering, code_link
 
 DETAILS = ("concise", "detailed")
 CLOSED_GROUPS = ("completed", "cancelled")
@@ -17,6 +17,7 @@ CLOSED_GROUPS = ("completed", "cancelled")
 COMMENTS = {"concise": 5, "detailed": 20}
 SUB_ITEMS = {"concise": 0, "detailed": 50}
 ACTIVITY = {"concise": 3, "detailed": 20}
+CODE_LINKS = 20
 COMMENT_LIMIT = {"concise": 600, "detailed": None}
 DESCRIPTION_LIMIT = {"concise": 2000, "detailed": None}
 
@@ -134,6 +135,7 @@ def brief(issue, detail="concise"):
         "sub_items": _sub_items(issue, detail),
         "comments": _comments(issue, detail),
         "links": [{"title": link.title, "url": link.url} for link in links],
+        "code_links": [code_link.link_data(row) for row in CodeLink.objects.filter(issue=issue)[:CODE_LINKS]],
         "agent": _agents(issue, detail),
         "detail": detail,
     }

@@ -6,6 +6,7 @@ from .agent import urlpatterns as agent_urls
 from .analytic import urlpatterns as analytic_urls
 from .api import urlpatterns as api_urls
 from .asset import urlpatterns as asset_urls
+from .code_link import urlpatterns as code_link_urls
 from .cycle import urlpatterns as cycle_urls
 from .dashboard import urlpatterns as dashboard_urls
 from .epic import urlpatterns as epic_urls
@@ -30,6 +31,7 @@ urlpatterns = [
     *agent_urls,
     *analytic_urls,
     *asset_urls,
+    *code_link_urls,
     *cycle_urls,
     *dashboard_urls,
     *epic_urls,
