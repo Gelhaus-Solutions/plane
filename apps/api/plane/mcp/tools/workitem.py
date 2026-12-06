@@ -179,7 +179,8 @@ fields names the keys to return, separated by commas; description_stripped there
 text.
 On update an empty string leaves a field alone; assignees=[] or labels=[] clear the list; start_date=null or
 target_date=null clear the date.
-A create whose external_source and external_id already exist returns that item, marked "existing": true.
+A create whose external_source and external_id already exist returns that item, marked "existing": true. A new item
+comes with likely_duplicates: open items of the project whose titles say the same.
 count groups by state_id, state__group, priority, project_id, type_id, labels__id, assignees__id,
     issue_module__module_id, cycle_id, created_by, target_date or start_date."""
 

@@ -94,6 +94,7 @@ from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from .base import BaseAPIView
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
+from plane.utils.duplicates import likely_duplicates
 from plane.utils.issue_relation_mapper import get_actual_relation
 from plane.utils.pql.backend import apply_pql, pql_params
 from plane.utils.pql.compiler import PQLContext
@@ -607,7 +608,9 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 slug=slug,
                 origin=base_host(request=request, is_app=True),
             )
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            # Open items whose titles say the same, so the caller can see it filed a duplicate (E31)
+            created = {**serializer.data, "likely_duplicates": likely_duplicates(serializer.instance)}
+            return Response(created, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
