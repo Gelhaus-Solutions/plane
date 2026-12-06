@@ -8,8 +8,8 @@ parent, relations, sub-items, latest comments, links, and where agents stand on 
 from django.db.models import Q
 
 from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, IssueLink, IssueRelation
-from plane.db.models.issue import IssueRelationChoices
 from plane.utils import agent_assignments, agent_steering
+from plane.utils.relation_types import inverse_relations
 
 DETAILS = ("concise", "detailed")
 CLOSED_GROUPS = ("completed", "cancelled")
@@ -43,7 +43,7 @@ def _cut(text, limit):
 
 
 def _relations(issue):
-    reverse = getattr(IssueRelationChoices, "_REVERSE_MAPPING", {})
+    reverse = inverse_relations(issue.workspace_id)
     rows = IssueRelation.objects.filter(
         Q(issue=issue) | Q(related_issue=issue), deleted_at__isnull=True
     ).select_related("issue__project", "issue__state", "related_issue__project", "related_issue__state")

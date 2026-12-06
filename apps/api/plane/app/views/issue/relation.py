@@ -30,7 +30,7 @@ from plane.db.models import (
     CycleIssue,
 )
 from plane.bgtasks.issue_activities_task import issue_activity
-from plane.utils.issue_relation_mapper import get_actual_relation
+from plane.utils.relation_types import custom_relation_types, resolve_relation
 from plane.utils.host import base_host
 
 
@@ -243,6 +243,27 @@ class IssueRelationViewSet(BaseViewSet):
             .values(*fields),
         }
 
+        # A workspace's own relation types list under their names beside the built-in ones (E12)
+        workspace_id = Project.objects.filter(pk=project_id).values_list("workspace_id", flat=True).first()
+        for relation in custom_relation_types(workspace_id):
+            forward = issue_relations.filter(issue_id=issue_id, relation_type=relation.key).values_list(
+                "related_issue_id", flat=True
+            )
+            backward = issue_relations.filter(related_issue_id=issue_id, relation_type=relation.key).values_list(
+                "issue_id", flat=True
+            )
+            groups = (
+                [(relation.key, [*forward, *backward])]
+                if relation.is_symmetric
+                else [(relation.key, list(forward)), (relation.inverse_key, list(backward))]
+            )
+            for name, ids in groups:
+                response_data[name] = (
+                    queryset.filter(pk__in=ids)
+                    .annotate(relation_type=Value(name, output_field=CharField()))
+                    .values(*fields)
+                )
+
         return Response(response_data, status=status.HTTP_200_OK)
 
     def create(self, request, slug, project_id, issue_id):
@@ -255,6 +276,13 @@ class IssueRelationViewSet(BaseViewSet):
 
         issues = request.data.get("issues", [])
         project = Project.objects.get(pk=project_id)
+        resolved = resolve_relation(project.workspace_id, relation_type)
+        if resolved is None:
+            return Response(
+                {"message": f"Unknown relation type: {relation_type}"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        stored_type, reverse = resolved
 
         # SECURITY: bind the URL issue to the workspace + project before using it as one
         # side of the relation. The body `issues` are scoped below, but `issue_id` came
@@ -275,11 +303,9 @@ class IssueRelationViewSet(BaseViewSet):
         issue_relation = IssueRelation.objects.bulk_create(
             [
                 IssueRelation(
-                    issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
-                    related_issue_id=(
-                        issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
-                    ),
-                    relation_type=(get_actual_relation(relation_type)),
+                    issue_id=(issue if reverse else issue_id),
+                    related_issue_id=(issue_id if reverse else issue),
+                    relation_type=stored_type,
                     project_id=project_id,
                     workspace_id=project.workspace_id,
                     created_by=request.user,
@@ -303,7 +329,7 @@ class IssueRelationViewSet(BaseViewSet):
             origin=base_host(request=request, is_app=True),
         )
 
-        if relation_type in ["blocking", "start_after", "finish_after"]:
+        if reverse:
             return Response(
                 RelatedIssueSerializer(issue_relation, many=True).data,
                 status=status.HTTP_201_CREATED,

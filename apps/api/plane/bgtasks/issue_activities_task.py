@@ -34,7 +34,7 @@ from plane.db.models import (
     WorkspacePriority,
 )
 from plane.utils.exception_logger import log_exception
-from plane.utils.issue_relation_mapper import get_inverse_relation
+from plane.utils.relation_types import BUILTIN_NAMES, inverse_relation as get_inverse_relation
 from plane.utils.uuid import is_valid_uuid
 from plane.utils.agent_session_context import acting_as
 
@@ -1400,7 +1400,7 @@ def create_issue_relation_activity(
                     epoch=epoch,
                 )
             )
-            inverse_relation = get_inverse_relation(requested_data.get("relation_type"))
+            inverse_relation = get_inverse_relation(workspace_id, requested_data.get("relation_type"))
             issue_activities.append(
                 IssueActivity(
                     issue_id=related_issue,
@@ -1462,7 +1462,11 @@ def delete_issue_relation_activity(
                 else (
                     "blocked_by"
                     if requested_data.get("relation_type") == "blocking"
-                    else requested_data.get("relation_type")
+                    else (
+                        requested_data.get("relation_type")
+                        if requested_data.get("relation_type") in BUILTIN_NAMES
+                        else get_inverse_relation(workspace_id, requested_data.get("relation_type"))
+                    )
                 )
             ),
             project_id=project_id,

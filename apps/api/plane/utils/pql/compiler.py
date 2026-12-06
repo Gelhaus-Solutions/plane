@@ -46,6 +46,7 @@ from plane.db.models import (
     WorkspacePriority,
     WorkspaceStateGroup,
 )
+from plane.utils.relation_types import custom_relation_types
 
 from .errors import PQLError
 from .nodes import And, Call, Comparison, Literal, Not, Or, Predicate, ValueList
@@ -900,12 +901,26 @@ def _related(call, context):
     if kind.kind != STRING:
         raise PQLError(usage, call.args[0].position, "invalid_argument")
     relation = str(kind.value).strip().lower()
-    names = ", ".join(sorted([*RELATION_TYPES, *SYMMETRIC_RELATION_TYPES]))
-    if relation not in RELATION_TYPES and relation not in SYMMETRIC_RELATION_TYPES:
+    # The workspace's own relation types (E12) answer to their key and their inverse key
+    own = list(custom_relation_types(context.workspace_id)) if context.workspace_id else []
+    custom = next((row for row in own if relation in (row.key, row.inverse_key)), None)
+    if custom is None and relation not in RELATION_TYPES and relation not in SYMMETRIC_RELATION_TYPES:
+        names = ", ".join(
+            sorted([*RELATION_TYPES, *SYMMETRIC_RELATION_TYPES, *(n for r in own for n in (r.key, r.inverse_key))])
+        )
         raise PQLError(
             f'Unknown relation type "{kind.value}". Use one of: {names}', call.args[0].position, "invalid_argument"
         )
     target = _resolve_issue(Call(call.name, call.args[1:], call.position), context)
+    if custom is not None:
+        symmetric, stored, inverse = custom.is_symmetric, custom.key, relation != custom.key
+        if symmetric:
+            return Q(pk__in=_relations(issue_id=target, relation_type=stored).values("related_issue_id")) | Q(
+                pk__in=_relations(related_issue_id=target, relation_type=stored).values("issue_id")
+            )
+        if inverse:
+            return Q(pk__in=_relations(issue_id=target, relation_type=stored).values("related_issue_id"))
+        return Q(pk__in=_relations(related_issue_id=target, relation_type=stored).values("issue_id"))
     if relation in SYMMETRIC_RELATION_TYPES:
         return Q(pk__in=_relations(issue_id=target, relation_type=relation).values("related_issue_id")) | Q(
             pk__in=_relations(related_issue_id=target, relation_type=relation).values("issue_id")

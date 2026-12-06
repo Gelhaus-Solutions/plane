@@ -90,7 +90,8 @@ Conditions on their own:
   `linkedTo()` (relates to, both directions), `blockedBy()` (items it blocks), `blocks()` (items blocking it),
   `duplicateOf()` (both directions). `related("<type>", "WEB-5")` takes any relation type as the relation picker
   names it, read from the matched item: `blocked_by`, `blocking`, `relates_to`, `duplicate`, `start_before`,
-  `start_after`, `finish_before`, `finish_after`, `implemented_by`, `implements`; `related("blocked_by", "WEB-5")`
+  `start_after`, `finish_before`, `finish_after`, `implemented_by`, `implements`, or the key or inverse key of one of the workspace's own relation types;
+  `related("blocked_by", "WEB-5")`
   is `blockedBy("WEB-5")`. Only items in projects the user belongs to resolve.
 
 ## Semantics

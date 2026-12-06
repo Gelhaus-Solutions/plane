@@ -191,15 +191,19 @@ class IssueExportSchema(ExportSchema):
 
     def prepare_relations(self, i):
         # Should show reverse relation as well
-        from plane.db.models.issue import IssueRelationChoices
+        from plane.utils.relation_types import inverse_relations
 
         relations = {
             r.relation_type: f"{r.related_issue.project.identifier}-{r.related_issue.sequence_id}"
             for r in i.issue_relation.all()
         }
         reverse_relations = {}
+        cache = self.context.setdefault("relation_inverses", {})
+        if i.workspace_id not in cache:
+            cache[i.workspace_id] = inverse_relations(i.workspace_id)
+        inverses = cache[i.workspace_id]
         for relation in i.issue_related.all():
-            reverse_relations[IssueRelationChoices._REVERSE_MAPPING[relation.relation_type]] = (
+            reverse_relations[inverses.get(relation.relation_type, relation.relation_type)] = (
                 f"{relation.issue.project.identifier}-{relation.issue.sequence_id}"
             )
         relations.update(reverse_relations)
