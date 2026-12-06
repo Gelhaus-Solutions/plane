@@ -23,6 +23,8 @@ from plane.api.views import (
     WorkItemCountAPIEndpoint,
     WorkspaceWorkItemListAPIEndpoint,
     WorkItemBriefAPIEndpoint,
+    WorkspaceWorkItemChangesAPIEndpoint,
+    ProjectWorkItemChangesAPIEndpoint,
 )
 
 # Deprecated url patterns
@@ -195,6 +197,16 @@ new_url_patterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:issue_id>/brief/",
         WorkItemBriefAPIEndpoint.as_view(http_method_names=["get"]),
         name="work-item-brief",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/changes/",
+        WorkspaceWorkItemChangesAPIEndpoint.as_view(http_method_names=["get"]),
+        name="work-item-changes-workspace",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/changes/",
+        ProjectWorkItemChangesAPIEndpoint.as_view(http_method_names=["get"]),
+        name="work-item-changes-project",
     ),
 ]
 

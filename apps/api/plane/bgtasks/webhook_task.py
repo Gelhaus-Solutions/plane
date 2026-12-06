@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 import uuid
 
 import requests
@@ -44,6 +45,7 @@ from plane.db.models import (
     User,
     Webhook,
     WebhookLog,
+    WebhookSequence,
     IntakeIssue,
     IssueLabel,
     IssueAssignee,
@@ -216,6 +218,7 @@ def webhook_send_task(
     action: str,
     current_site: str,
     activity: Optional[Dict[str, Any]],
+    sequence: Optional[int] = None,
 ) -> None:
     """
     Send webhook notifications to configured endpoints.
@@ -228,6 +231,7 @@ def webhook_send_task(
         action (str): HTTP method/action
         current_site (str): Current site URL
         activity (Optional[Dict[str, Any]]): Activity data
+        sequence (Optional[int]): Per-object delivery number, the same for every webhook and every retry
     """
     try:
         webhook = Webhook.objects.get(id=webhook_id, workspace__slug=slug)
@@ -257,19 +261,24 @@ def webhook_send_task(
             "webhook_id": str(webhook.id),
             "workspace_id": str(webhook.workspace_id),
             "workspace_slug": slug,
+            "sequence": sequence,
             "data": event_data,
             "activity": activity,
         }
 
-        # Use HMAC for generating signature
+        # The body is serialized once: the bytes that are signed are the bytes that are sent
+        body = json.dumps(payload).encode("utf-8")
+
         if webhook.secret_key:
-            hmac_signature = hmac.new(
-                webhook.secret_key.encode("utf-8"),
-                json.dumps(payload).encode("utf-8"),
-                hashlib.sha256,
-            )
-            signature = hmac_signature.hexdigest()
-            headers["X-Plane-Signature"] = signature
+            secret = webhook.secret_key.encode("utf-8")
+            # Legacy header: HMAC of the body alone. Kept until a later release drops it.
+            headers["X-Plane-Signature"] = hmac.new(secret, body, hashlib.sha256).hexdigest()
+            # Timestamped header: the HMAC covers "<timestamp>.<body>", so a captured delivery cannot be replayed
+            # later than the receiver's tolerance. Every attempt, retries included, is signed afresh.
+            timestamp = str(int(time.time()))
+            headers["X-Plane-Timestamp"] = timestamp
+            signed = hmac.new(secret, timestamp.encode("utf-8") + b"." + body, hashlib.sha256).hexdigest()
+            headers["X-Plane-Signature-256"] = f"t={timestamp},v1={signed}"
     except Exception as e:
         log_exception(e)
         logger.error(f"Failed to send webhook: {e}")
@@ -288,7 +297,7 @@ def webhook_send_task(
             allowed_ips=settings.WEBHOOK_ALLOWED_IPS,
             allowed_hosts=settings.WEBHOOK_ALLOWED_HOSTS,
             headers=headers,
-            json=payload,
+            data=body,
             timeout=30,
         )
 
@@ -370,6 +379,7 @@ def webhook_activity(
     event_id: str | uuid.UUID,
     old_identifier: Optional[str],
     new_identifier: Optional[str],
+    changes: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> None:
     """
     Process and send webhook notifications for various activities in the system.
@@ -389,6 +399,7 @@ def webhook_activity(
         event_id (str | uuid.UUID): ID of the event object
         old_identifier (Optional[str]): Previous identifier if any
         new_identifier (Optional[str]): New identifier if any
+        changes (Optional[Dict]): Every changed field as {field: {"old": ..., "new": ...}}
 
     Returns:
         None
@@ -415,22 +426,35 @@ def webhook_activity(
         if event == "issue_comment":
             webhooks = webhooks.filter(issue_comment=True)
 
+        webhooks = list(webhooks)
+        if not webhooks:
+            return
+
+        # Built once for the write; a write whose object or actor is gone sends nothing and takes no number
+        event_data = {"id": event_id} if verb == "deleted" else get_model_data(event=event, event_id=event_id)
+        actor = get_model_data(event="user", event_id=actor_id)
+
+        # One number per write, shared by every webhook that hears about it
+        sequence = WebhookSequence.next_value(webhooks[0].workspace_id, event, event_id)
+
         for webhook in webhooks:
             webhook_send_task.delay(
                 webhook_id=webhook.id,
                 slug=slug,
                 event=event,
-                event_data=({"id": event_id} if verb == "deleted" else get_model_data(event=event, event_id=event_id)),
+                event_data=event_data,
                 action=verb,
                 current_site=current_site,
                 activity={
                     "field": field,
                     "new_value": new_value,
                     "old_value": old_value,
-                    "actor": get_model_data(event="user", event_id=actor_id),
+                    "actor": actor,
                     "old_identifier": old_identifier,
                     "new_identifier": new_identifier,
+                    "changes": changes or {},
                 },
+                sequence=sequence,
             )
         return
     except Exception as e:
@@ -465,25 +489,35 @@ def model_activity(model_name, model_id, requested_data, current_instance, actor
     # Load the current instance
     current_instance = json.loads(current_instance) if current_instance is not None else None
 
-    # Loop through all keys in requested data and check the current value and requested value
+    # Every changed field of the write goes out in one delivery
+    changes = {}
     for key in requested_data:
-        # Check if key is present in current instance or not
         if key in current_instance:
             current_value = current_instance.get(key, None)
             requested_value = requested_data.get(key, None)
             if current_value != requested_value:
-                webhook_activity.delay(
-                    event=model_name,
-                    verb="updated",
-                    field=key,
-                    old_value=current_value,
-                    new_value=requested_value,
-                    actor_id=actor_id,
-                    slug=slug,
-                    current_site=origin,
-                    event_id=model_id,
-                    old_identifier=None,
-                    new_identifier=None,
-                )
+                changes[key] = {"old": current_value, "new": requested_value}
 
-    return
+    if not changes:
+        return
+
+    # Today's consumers read field, old_value and new_value: they stay filled when exactly one field changed
+    field, old_value, new_value = None, None, None
+    if len(changes) == 1:
+        field, change = next(iter(changes.items()))
+        old_value, new_value = change["old"], change["new"]
+
+    webhook_activity.delay(
+        event=model_name,
+        verb="updated",
+        field=field,
+        old_value=old_value,
+        new_value=new_value,
+        actor_id=actor_id,
+        slug=slug,
+        current_site=origin,
+        event_id=model_id,
+        old_identifier=None,
+        new_identifier=None,
+        changes=changes,
+    )

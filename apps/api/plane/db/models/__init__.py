@@ -75,7 +75,7 @@ from .property import (
     WorkItemPropertyValue,
 )
 from .view import IssueView
-from .webhook import Webhook, WebhookLog
+from .webhook import Webhook, WebhookLog, WebhookSequence
 from .workspace import (
     Workspace,
     WorkspaceBaseModel,
