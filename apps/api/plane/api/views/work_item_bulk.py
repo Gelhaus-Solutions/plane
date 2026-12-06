@@ -18,6 +18,7 @@ from plane.bgtasks.issue_activities_task import issue_activity
 from plane.bgtasks.webhook_task import model_activity
 from plane.db.models import Issue, IssueAssignee, IssueLabel, Project
 from plane.utils.host import base_host
+from plane.utils.idempotency import idempotent
 from plane.utils.pql.backend import apply_pql
 from plane.utils.pql.compiler import PQLContext
 from plane.utils.serializers import writable_data
@@ -76,6 +77,7 @@ class WorkItemBulkAPIEndpoint(BaseAPIView):
 
     permission_classes = [ProjectEntityPermission]
 
+    @idempotent
     def post(self, request, slug, project_id):
         body = request.data if isinstance(request.data, dict) else {}
         pql = str(body.get("pql") or "").strip()

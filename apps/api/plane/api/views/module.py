@@ -44,6 +44,7 @@ from .base import BaseAPIView
 from .issue import guest_cannot_view_issue, is_restricted_guest
 from plane.bgtasks.webhook_task import model_activity
 from plane.utils.host import base_host
+from plane.utils.idempotency import idempotent
 from plane.utils.project_features import module_defaults
 from plane.utils.order_queryset import ISSUE_ORDER_BY_ALLOWLIST, MODULE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.utils.openapi import (
@@ -193,6 +194,7 @@ class ModuleListCreateAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @idempotent
     def post(self, request, slug, project_id):
         """Create module
 
@@ -720,6 +722,7 @@ class ModuleIssueListCreateAPIEndpoint(BaseAPIView):
             404: MODULE_NOT_FOUND_RESPONSE,
         },
     )
+    @idempotent
     def post(self, request, slug, project_id, module_id):
         """Add module work items
 

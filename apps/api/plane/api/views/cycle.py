@@ -48,6 +48,7 @@ from plane.db.models import (
 from plane.utils.cycle_transfer_issues import transfer_cycle_issues
 from plane.utils.order_queryset import CYCLE_ORDER_BY_ALLOWLIST, ISSUE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.utils.host import base_host
+from plane.utils.idempotency import idempotent
 from .base import BaseAPIView
 from .issue import guest_cannot_view_issue, is_restricted_guest
 from plane.bgtasks.webhook_task import model_activity
@@ -298,6 +299,7 @@ class CycleListCreateAPIEndpoint(BaseAPIView):
             ),
         },
     )
+    @idempotent
     def post(self, request, slug, project_id):
         """Create cycle
 
@@ -960,6 +962,7 @@ class CycleIssueListCreateAPIEndpoint(BaseAPIView):
             400: REQUIRED_FIELDS_RESPONSE,
         },
     )
+    @idempotent
     def post(self, request, slug, project_id, cycle_id):
         """Add cycle issues
 

@@ -93,6 +93,9 @@ from plane.utils.order_queryset import (
 from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from .base import BaseAPIView
 from plane.utils.host import base_host
+from plane.utils.discovered_from import find_origin, link as link_discovered_from
+from plane.utils.idempotency import idempotent
+from plane.utils.markdown_input import markdown_input
 from plane.utils.serializers import writable_data
 from plane.utils.issue_relation_mapper import get_actual_relation
 from plane.utils.pql.backend import apply_pql, pql_params
@@ -540,6 +543,8 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @idempotent
+    @markdown_input
     def post(self, request, slug, project_id):
         """Create work item
 
@@ -556,6 +561,12 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 "default_assignee_id": project.default_assignee_id,
             },
         )
+
+        origin, error = find_origin(
+            request, Issue.issue_objects.filter(visible_issue_q(request.user), workspace__slug=slug)
+        )
+        if error:
+            return error
 
         if serializer.is_valid():
             if (
@@ -583,6 +594,8 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
                 )
 
             serializer.save()
+            if origin is not None:
+                link_discovered_from(request, serializer.instance, origin)
 
             # Track the issue
             issue_activity.delay(
@@ -704,6 +717,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
             404: WORK_ITEM_NOT_FOUND_RESPONSE,
         },
     )
+    @markdown_input
     def put(self, request, slug, project_id):
         """Update or create work item
 
@@ -846,6 +860,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @markdown_input
     def patch(self, request, slug, project_id, pk):
         """Update work item
 
@@ -1280,6 +1295,7 @@ class IssueLinkListCreateAPIEndpoint(BaseAPIView):
             404: ISSUE_NOT_FOUND_RESPONSE,
         },
     )
+    @idempotent
     def post(self, request, slug, project_id, issue_id):
         """Create issue link
 
@@ -1557,6 +1573,8 @@ class IssueCommentListCreateAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @idempotent
+    @markdown_input
     def post(self, request, slug, project_id, issue_id):
         """Create work item comment
 
@@ -1714,6 +1732,7 @@ class IssueCommentDetailAPIEndpoint(BaseAPIView):
             409: EXTERNAL_ID_EXISTS_RESPONSE,
         },
     )
+    @markdown_input
     def patch(self, request, slug, project_id, issue_id, pk):
         """Update work item comment
 
@@ -2640,6 +2659,8 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
             "start_before": [],
             "finish_after": [],
             "finish_before": [],
+            "discovered_from": [],
+            "discovered": [],
         }
         seen_duplicate = set()
         seen_relates_to = set()
@@ -2696,12 +2717,22 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
                         {"project_id": str(rel["related_issue_project_id"]), "issue_id": str(rel["related_issue_id"])}
                     )
 
+            elif rt == "discovered_from":
+                if str(rel["related_issue_id"]) == str(issue_id):
+                    response_data["discovered"].append(
+                        {"project_id": str(rel["issue_project_id"]), "issue_id": str(rel["issue_id"])}
+                    )
+                if str(rel["issue_id"]) == str(issue_id):
+                    response_data["discovered_from"].append(
+                        {"project_id": str(rel["related_issue_project_id"]), "issue_id": str(rel["related_issue_id"])}
+                    )
+
         return Response(response_data, status=status.HTTP_200_OK)
 
     @work_item_relation_docs(
         operation_id="create_work_item_relation",
         summary="Create work item relation",
-        description="Create relationships between work items. Supports various relation types including blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before, and finish_after.",  # noqa E501
+        description="Create relationships between work items. Supports various relation types including blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before, finish_after, discovered_from and discovered.",  # noqa E501
         parameters=[
             ISSUE_ID_PARAMETER,
         ],
@@ -2767,7 +2798,7 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
         Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
 
         actual_relation = get_actual_relation(relation_type)
-        is_reverse = relation_type in ["blocking", "start_after", "finish_after"]
+        is_reverse = relation_type in ["blocking", "start_after", "finish_after", "discovered"]
 
         # Scope to workspace to prevent cross-tenant IDOR
         # Relations can cross projects so only workspace scope is enforced
