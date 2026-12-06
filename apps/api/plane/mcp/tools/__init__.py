@@ -210,13 +210,16 @@ def batch(tool, action, noun):
     return run
 
 
-def create_once(ctx, path, body, readable=lambda data: data):
-    """POST that returns what already exists, marked existing, when its external_source and external_id do."""
-    result = call(ctx, "POST", path, body=body)
+def create_once(ctx, path, body, readable=lambda data: data, idempotency_key=None):
+    """POST that returns what already exists, marked existing, when its external_source and external_id do, or when
+    its idempotency_key already made it."""
+    result = call(ctx, "POST", path, body=body, headers=idempotency_headers(idempotency_key))
     if result.status == 409 and isinstance(result.data, dict) and result.data.get("id"):
         return {**readable(api(ctx, "GET", f"{path}{result.data['id']}/")), "existing": True}
     if not result.ok:
         raise ToolError(failure(result))
+    if result.replayed and isinstance(result.data, dict):
+        return {**readable(result.data), "existing": True}
     return readable(result.data)
 
 
@@ -342,11 +345,18 @@ def resolve_named(ctx, kind, project_id, value):
     return ",".join(found for entry in entries for found in one(entry))
 
 
-def api(ctx, method, path, query=None, body=None):
-    """A public API call whose failure becomes a tool error carrying the API's own message."""
-    result = call(ctx, method, path, query=query, body=body)
+def idempotency_headers(key):
+    return {"Idempotency-Key": str(key)} if key else None
+
+
+def api(ctx, method, path, query=None, body=None, idempotency_key=None):
+    """A public API call whose failure becomes a tool error carrying the API's own message. With an
+    idempotency_key, a retry that gets the first answer back is marked "existing": true."""
+    result = call(ctx, method, path, query=query, body=body, headers=idempotency_headers(idempotency_key))
     if not result.ok:
         raise ToolError(failure(result, query))
+    if result.replayed and isinstance(result.data, dict):
+        return {**result.data, "existing": True}
     return result.data if result.data is not None else {"ok": True}
 
 

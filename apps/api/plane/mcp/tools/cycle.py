@@ -10,6 +10,11 @@ from django.utils.dateparse import parse_datetime
 from plane.mcp.tools import Tool, ToolError, api, api_fields, integer, keep, paging, split_ids, text
 from plane.mcp.tools.workitem import ON_REQUEST, PQL_HELP
 
+RETRY_HELP = (
+    'A create or add sent again with the same idempotency_key returns the first answer, marked "existing": true, '
+    "and makes nothing twice; use a fresh key per intended change."
+)
+
 CYCLE_STATUSES = ("current", "upcoming", "completed", "draft", "incomplete")
 CYCLE_FIELDS = (
     "name",
@@ -65,7 +70,7 @@ def _manage(ctx, args, path):
     if not add and not remove:
         raise ToolError("Pass add_ids or remove_ids")
     if add:
-        api(ctx, "POST", path, body={"issues": add})
+        api(ctx, "POST", path, body={"issues": add}, idempotency_key=args.get("idempotency_key"))
     for ident in remove:
         api(ctx, "DELETE", path + f"{ident}/")
     return {"added": add, "removed": remove}
@@ -130,13 +135,14 @@ Actions:
   list (project_id; optional archived, status, cursor, per_page, order_by);
   retrieve (project_id, cycle_id);
   create (project_id, name; optional owned_by, description, start_date, end_date, timezone, external_source,
-      external_id) -- owned_by defaults to you; give both dates or neither;
+      external_id, idempotency_key) -- owned_by defaults to you; give both dates or neither;
   update (project_id, cycle_id; optional name, description, start_date, end_date, owned_by, timezone,
       external_source, external_id) -- only the fields you pass are changed; a cycle that has ended cannot be edited;
   delete (project_id, cycle_id);
   list_workitems (project_id, cycle_id; optional pql, order_by, cursor, per_page, expand, fields);
-  manage_workitems (project_id, cycle_id; optional add_ids, remove_ids) -- pass at least one of add_ids or
-      remove_ids, one id or several separated by commas; a work item sits in one cycle at a time, so adding moves it;
+  manage_workitems (project_id, cycle_id; optional add_ids, remove_ids, idempotency_key) -- pass at least one of
+      add_ids or remove_ids, one id or several separated by commas; a work item sits in one cycle at a time, so adding
+      moves it;
   transfer_workitems (project_id, cycle_id, new_cycle_id) -- moves only the unfinished work items to new_cycle_id;
       the source cycle must have ended first, so complete it before transferring or the call is rejected;
   complete (project_id, cycle_id) -- sets end_date to now;
@@ -146,7 +152,7 @@ Actions:
 status filters active cycles: current, upcoming, completed, draft, incomplete; it is ignored when archived is true.
 Dates are ISO 8601 (YYYY-MM-DD). cycle_id and new_cycle_id take a cycle's id or name, owned_by a member's id or name,
 add_ids and remove_ids work item ids or keys (ENG-42). Cycles must be enabled for the project
-(`project update_features`). pql: {PQL_HELP}""",
+(`project update_features`). {RETRY_HELP} pql: {PQL_HELP}""",
     {
         "add_ids": text(),
         "archived": {"default": False, "type": "boolean"},
@@ -158,6 +164,7 @@ add_ids and remove_ids work item ids or keys (ENG-42). Cycles must be enabled fo
         "external_id": text(),
         "external_source": text(),
         "fields": text(),
+        "idempotency_key": text(),
         "name": text(),
         "new_cycle_id": text(),
         "order_by": text(),
@@ -175,7 +182,13 @@ add_ids and remove_ids work item ids or keys (ENG-42). Cycles must be enabled fo
         "retrieve": (("project_id", "cycle_id"), lambda ctx, a: api(ctx, "GET", _cycle(ctx, a))),
         "create": (
             ("project_id", "name"),
-            lambda ctx, a: api(ctx, "POST", _project(ctx, a, "cycles/"), body=keep(a, CYCLE_FIELDS)),
+            lambda ctx, a: api(
+                ctx,
+                "POST",
+                _project(ctx, a, "cycles/"),
+                body=keep(a, CYCLE_FIELDS),
+                idempotency_key=a.get("idempotency_key"),
+            ),
         ),
         "update": (
             ("project_id", "cycle_id"),
@@ -236,20 +249,20 @@ Actions:
   list (project_id; optional archived, cursor, per_page, order_by);
   retrieve (project_id, module_id);
   create (project_id, name; optional description, start_date, target_date, status, lead, members, external_source,
-      external_id);
+      external_id, idempotency_key);
   update (project_id, module_id; optional name, description, start_date, target_date, status, lead, members,
       external_source, external_id) -- only the fields you pass are changed; members replaces the member list;
   delete (project_id, module_id);
   list_workitems (project_id, module_id; optional pql, order_by, cursor, per_page, expand, fields);
-  manage_workitems (project_id, module_id; optional add_ids, remove_ids) -- pass at least one of add_ids or
-      remove_ids, one id or several separated by commas;
+  manage_workitems (project_id, module_id; optional add_ids, remove_ids, idempotency_key) -- pass at least one of
+      add_ids or remove_ids, one id or several separated by commas;
   archive (project_id, module_id) -- only a completed or cancelled module can be archived;
   unarchive (project_id, module_id).
 
 status is one of: backlog, planned, in-progress, paused, completed, cancelled. Dates are ISO 8601 (YYYY-MM-DD).
 module_id takes a module's id or name; lead a member's id or name; members one member or several separated by
 commas; add_ids and remove_ids work item ids or keys (ENG-42). Modules must be enabled for the project
-(`project update_features`). pql: {PQL_HELP}""",
+(`project update_features`). {RETRY_HELP} pql: {PQL_HELP}""",
     {
         "add_ids": text(),
         "archived": {"default": False, "type": "boolean"},
@@ -259,6 +272,7 @@ commas; add_ids and remove_ids work item ids or keys (ENG-42). Modules must be e
         "external_id": text(),
         "external_source": text(),
         "fields": text(),
+        "idempotency_key": text(),
         "lead": text(),
         "members": text(),
         "module_id": text(),
@@ -277,7 +291,13 @@ commas; add_ids and remove_ids work item ids or keys (ENG-42). Modules must be e
         "retrieve": (("project_id", "module_id"), lambda ctx, a: api(ctx, "GET", _module(ctx, a))),
         "create": (
             ("project_id", "name"),
-            lambda ctx, a: api(ctx, "POST", _project(ctx, a, "modules/"), body=_module_body(a)),
+            lambda ctx, a: api(
+                ctx,
+                "POST",
+                _project(ctx, a, "modules/"),
+                body=_module_body(a),
+                idempotency_key=a.get("idempotency_key"),
+            ),
         ),
         "update": (
             ("project_id", "module_id"),
