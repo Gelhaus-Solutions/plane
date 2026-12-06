@@ -8,6 +8,7 @@ import { useCallback, useMemo } from "react";
 import { format, subDays } from "date-fns";
 import { useSearchParams } from "react-router";
 import useSWR from "swr";
+import type { SWRResponse } from "swr";
 // services
 import { AnalyticsService } from "@/services/analytics.service";
 // local imports
@@ -69,7 +70,11 @@ export function useInsightsFilters() {
 }
 
 /** One tab's numbers for the filters in the address; the last answer stays on screen while the next one loads */
-export function useInsights<T>(workspaceSlug: string, tab: TInsightsTab, extra?: Record<string, string>) {
+export function useInsights<T>(
+  workspaceSlug: string,
+  tab: TInsightsTab,
+  extra?: Record<string, string>
+): SWRResponse<T> {
   const { query } = useInsightsFilters();
   const params = useMemo(() => ({ tab, ...query, ...extra }), [tab, query, extra]);
   return useSWR<T>(
