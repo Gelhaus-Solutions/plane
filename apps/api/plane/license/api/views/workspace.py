@@ -13,6 +13,7 @@ from plane.app.views.base import BaseAPIView
 from plane.license.api.permissions import InstanceAdminPermission
 from plane.db.models import Workspace, WorkspaceMember, Project
 from plane.license.api.serializers import WorkspaceSerializer
+from plane.utils.audit import record
 from plane.utils.constants import RESTRICTED_WORKSPACE_SLUGS
 
 
@@ -95,6 +96,12 @@ class InstanceWorkSpaceEndpoint(BaseAPIView):
                     member=request.user,
                     role=20,
                     company_role=request.data.get("company_role", ""),
+                )
+                record(
+                    "workspace.created",
+                    workspace_id=serializer.instance.id,
+                    target=serializer.instance,
+                    target_label=serializer.instance.slug,
                 )
                 return Response(serializer.data, status=status.HTTP_201_CREATED)
             return Response(
