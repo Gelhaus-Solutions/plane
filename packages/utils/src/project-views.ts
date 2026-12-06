@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { isNil, orderBy } from "lodash-es";
+import { isEmpty, isNil, orderBy } from "lodash-es";
 // plane imports
 import { SPACE_BASE_PATH, SPACE_BASE_URL } from "@plane/constants";
 import type { IProjectView, TViewFilterProps, TViewFiltersSortBy, TViewFiltersSortKey } from "@plane/types";
@@ -96,6 +96,18 @@ export const getValidatedViewFilters = (data: Partial<IProjectView>) => {
 
   return data;
 };
+
+/**
+ * The part of a view update or copy that carries its query. A view that has a PQL query and no chips of its own sends
+ * the query back, since sending empty chips would write it away.
+ * @param pql the query of the view being updated or copied
+ * @param richFilters the chips to store
+ */
+export const getViewQueryPayload = (
+  pql: string | undefined,
+  richFilters: IProjectView["rich_filters"]
+): Pick<IProjectView, "rich_filters"> | Pick<IProjectView, "pql"> =>
+  pql && isEmpty(richFilters) ? { pql } : { rich_filters: richFilters };
 
 /**
  * returns published view link
