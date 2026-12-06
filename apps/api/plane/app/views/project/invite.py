@@ -33,6 +33,7 @@ from plane.db.models import (
     ProjectUserProperty,
 )
 from plane.db.models.project import ProjectNetwork
+from plane.utils.audit import record
 from plane.utils.host import base_host
 
 
@@ -198,6 +199,14 @@ class UserProjectInvitationsViewset(BaseViewSet):
             ignore_conflicts=True,
         )
 
+        for member in ProjectMember.objects.filter(project_id__in=validated_project_ids, member=request.user):
+            record(
+                "project_member.added",
+                workspace_id=member.workspace_id,
+                target=member,
+                target_label=request.user.email,
+                after={"role": member.role, "via": "join"},
+            )
         return Response({"message": "Projects joined successfully"}, status=status.HTTP_201_CREATED)
 
 
@@ -272,7 +281,7 @@ class ProjectJoinEndpoint(BaseAPIView):
                 ).first()
                 if project_member is None:
                     # Create a Project Member
-                    _ = ProjectMember.objects.create(
+                    project_member = ProjectMember.objects.create(
                         project_id=project_id,
                         member=user,
                         role=project_invite.role,
@@ -283,6 +292,13 @@ class ProjectJoinEndpoint(BaseAPIView):
                     project_member.is_active = True
                     project_member.role = project_invite.role
                     project_member.save()
+                record(
+                    "project_member.added",
+                    workspace_id=project_invite.workspace_id,
+                    target=project_member,
+                    target_label=user.email,
+                    after={"role": project_invite.role, "via": "invitation"},
+                )
 
                 return Response(
                     {"message": "Project Invitation Accepted"},

@@ -28,6 +28,7 @@ from plane.app.serializers import (
 from plane.app.views.base import BaseAPIView
 from plane.bgtasks.workspace_invitation_task import workspace_invitation
 from plane.db.models import User, Workspace, WorkspaceMember, WorkspaceMemberInvite
+from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache, invalidate_cache_directly
 from plane.utils.host import base_host
 from .. import BaseViewSet
@@ -218,11 +219,18 @@ class WorkspaceJoinEndpoint(BaseAPIView):
                         workspace_member.save()
                     else:
                         # Create a Workspace
-                        _ = WorkspaceMember.objects.create(
+                        workspace_member = WorkspaceMember.objects.create(
                             workspace=workspace_invite.workspace,
                             member=user,
                             role=workspace_invite.role,
                         )
+                    record(
+                        "workspace_member.added",
+                        workspace_id=workspace_invite.workspace_id,
+                        target=workspace_member,
+                        target_label=user.email,
+                        after={"role": workspace_invite.role, "via": "invitation"},
+                    )
 
                     # Set the user last_workspace_id to the accepted workspace
                     user.last_workspace_id = workspace_invite.workspace.id
@@ -306,6 +314,22 @@ class UserWorkspaceInvitationsViewSet(BaseViewSet):
             ],
             ignore_conflicts=True,
         )
+
+        joined = {
+            member.workspace_id: member
+            for member in WorkspaceMember.objects.filter(
+                member=request.user, workspace_id__in=[invitation.workspace_id for invitation in workspace_invitations]
+            )
+        }
+        for invitation in workspace_invitations:
+            record(
+                "workspace_member.added",
+                workspace_id=invitation.workspace_id,
+                target=joined.get(invitation.workspace_id),
+                target_type="WorkspaceMember",
+                target_label=request.user.email,
+                after={"role": invitation.role, "via": "invitation"},
+            )
 
         # Delete joined workspace invites
         workspace_invitations.delete()
