@@ -57,6 +57,8 @@ export type TBaseIssue = {
   estimate_point: string | null;
 
   sub_issues_count: number;
+  /** Sub-items in a completed state; work item lists send it (E27). */
+  completed_sub_issues_count?: number;
   attachment_count: number;
   link_count: number;
 
