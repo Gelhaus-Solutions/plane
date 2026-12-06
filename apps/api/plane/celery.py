@@ -113,6 +113,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.cleanup_task.prune_audit_events",
         "schedule": crontab(hour=3, minute=50),  # UTC 03:50
     },
+    "check-every-day-to-build-code-link-digests": {
+        "task": "plane.bgtasks.code_link_task.build_code_link_digests",
+        "schedule": crontab(hour=6, minute=0),  # UTC 06:00
+    },
 }
 
 
