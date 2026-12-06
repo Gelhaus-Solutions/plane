@@ -4,10 +4,12 @@
  * See the LICENSE file for details.
  */
 
+import { useState } from "react";
 import { observer } from "mobx-react";
 import { AddOutline, AttachOutline, LinkOutline, RelationsOutline, SubWorkItemsOutline } from "@makeplane/propel/icons";
 // plane imports
 import { useTranslation } from "@plane/i18n";
+import type { SubItemsComposerMode } from "@plane/blocks/sub-items";
 import type { TIssueServiceType, TWorkItemWidgets } from "@plane/types";
 // components
 import { useTimeLineRelationOptions } from "@/components/relations";
@@ -20,6 +22,7 @@ import { IssueLinksActionButton, IssueLinksCollapsibleContent } from "./links";
 import { RelationActionButton, RelationsCollapsibleContent } from "./relations";
 import { DetailSection, SectionIconButton } from "./section";
 import { SubIssuesActionButton, SubIssuesCollapsibleContent } from "./sub-issues";
+import { SubIssuesInlineComposer } from "./sub-issues/inline-composer";
 
 type Props = {
   workspaceSlug: string;
@@ -29,6 +32,8 @@ type Props = {
   renderWidgetModals?: boolean;
   issueServiceType: TIssueServiceType;
   hideWidgets?: TWorkItemWidgets[];
+  /** How the inline sub-item composer takes lines: `single` in the peek, `multi` on the detail page. */
+  composerMode?: SubItemsComposerMode;
 };
 
 /**
@@ -44,8 +49,11 @@ export const IssueDetailSections = observer(function IssueDetailSections(props: 
     renderWidgetModals = true,
     issueServiceType,
     hideWidgets,
+    composerMode = "multi",
   } = props;
   const { t } = useTranslation();
+  // states
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
   // store hooks
   const {
     issue: { getIssueById },
@@ -89,6 +97,7 @@ export const IssueDetailSections = observer(function IssueDetailSections(props: 
                   issueId={issueId}
                   disabled={disabled}
                   issueServiceType={issueServiceType}
+                  onCreateNew={() => setIsComposerOpen(true)}
                   customButton={
                     <button
                       type="button"
@@ -103,17 +112,31 @@ export const IssueDetailSections = observer(function IssueDetailSections(props: 
             </>
           }
         >
-          {subIssueCount > 0 && (
-            // rows draw their bottom rule; the last one tucks under the box's border
-            <div className="-mb-px">
-              <SubIssuesCollapsibleContent
-                workspaceSlug={workspaceSlug}
-                projectId={projectId}
-                parentIssueId={issueId}
-                disabled={disabled}
-                issueServiceType={issueServiceType}
-              />
-            </div>
+          {(subIssueCount > 0 || (isComposerOpen && !disabled)) && (
+            <>
+              {subIssueCount > 0 && (
+                // rows draw their bottom rule; the last one tucks under the box's border
+                <div className="-mb-px">
+                  <SubIssuesCollapsibleContent
+                    workspaceSlug={workspaceSlug}
+                    projectId={projectId}
+                    parentIssueId={issueId}
+                    disabled={disabled}
+                    issueServiceType={issueServiceType}
+                  />
+                </div>
+              )}
+              {isComposerOpen && !disabled && (
+                <SubIssuesInlineComposer
+                  workspaceSlug={workspaceSlug}
+                  projectId={projectId}
+                  parentIssueId={issueId}
+                  issueServiceType={issueServiceType}
+                  mode={composerMode}
+                  onClose={() => setIsComposerOpen(false)}
+                />
+              )}
+            </>
           )}
         </DetailSection>
       )}

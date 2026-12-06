@@ -245,6 +245,7 @@ export const IssueView = observer(function IssueView(props: IIssueView) {
                       issueId={issueId}
                       disabled={disabled || is_archived}
                       issueServiceType={EIssueServiceType.ISSUES}
+                      composerMode="single"
                     />
                     <IssueActivity
                       workspaceSlug={workspaceSlug}
@@ -275,6 +276,7 @@ export const IssueView = observer(function IssueView(props: IIssueView) {
                           issueId={issueId}
                           disabled={disabled}
                           issueServiceType={EIssueServiceType.ISSUES}
+                          composerMode="single"
                         />
 
                         <IssueActivity
