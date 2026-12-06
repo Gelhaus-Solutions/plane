@@ -225,6 +225,12 @@ class WorkspaceViewIssuesViewSet(BaseViewSet):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(
+                completed_sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"), state__group="completed")
+                .order_by()
+                .annotate(count=Func(F("id"), function="Count"))
+                .values("count")
+            )
             .prefetch_related(
                 Prefetch(
                     "issue_assignee",
