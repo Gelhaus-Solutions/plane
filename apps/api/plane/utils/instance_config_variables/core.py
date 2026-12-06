@@ -24,12 +24,26 @@ authentication_config_variables = [
         "category": "AUTHENTICATION",
         "is_encrypted": False,
     },
+    {
+        # Comma-separated email domains that may sign up; empty: any
+        "key": "SIGNUP_ALLOWED_DOMAINS",
+        "value": os.environ.get("SIGNUP_ALLOWED_DOMAINS", ""),
+        "category": "AUTHENTICATION",
+        "is_encrypted": False,
+    },
 ]
 
 workspace_management_config_variables = [
     {
         "key": "DISABLE_WORKSPACE_CREATION",
         "value": os.environ.get("DISABLE_WORKSPACE_CREATION", "0"),
+        "category": "WORKSPACE_MANAGEMENT",
+        "is_encrypted": False,
+    },
+    {
+        # The slug of the workspace every new user joins as a member; empty: none
+        "key": "DEFAULT_WORKSPACE_SLUG",
+        "value": os.environ.get("DEFAULT_WORKSPACE_SLUG", ""),
         "category": "WORKSPACE_MANAGEMENT",
         "is_encrypted": False,
     },
