@@ -82,6 +82,7 @@ from .sticky import StickyViewSet
 
 from .priority import PriorityListCreateAPIEndpoint, PriorityDetailAPIEndpoint
 from .work_brief import WorkItemBriefAPIEndpoint
+from .work_item_changes import ProjectWorkItemChangesAPIEndpoint, WorkspaceWorkItemChangesAPIEndpoint
 from .property import (
     PropertyDetailAPIEndpoint,
     PropertyListCreateAPIEndpoint,
