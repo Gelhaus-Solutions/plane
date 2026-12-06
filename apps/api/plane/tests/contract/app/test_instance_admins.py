@@ -95,7 +95,7 @@ def test_a_row_soft_deleted_before_the_fix_is_brought_back(session_client, admin
 
     response = session_client.post(URL, {"email": "old@plane.so"}, format="json")
     assert response.status_code == 201, response.data
-    assert response.data["id"] == str(old.id)
+    assert str(response.data["id"]) == str(old.id)
     assert listed(session_client) == ["old@plane.so", "test@plane.so"]
 
 
