@@ -113,6 +113,10 @@ app.conf.beat_schedule = {
         "task": "plane.bgtasks.cleanup_task.prune_audit_events",
         "schedule": crontab(hour=3, minute=50),  # UTC 03:50
     },
+    "check-every-day-to-delete-idempotency-keys": {
+        "task": "plane.bgtasks.cleanup_task.delete_idempotency_keys",
+        "schedule": crontab(hour=3, minute=55),  # UTC 03:55
+    },
 }
 
 

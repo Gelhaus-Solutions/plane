@@ -292,6 +292,7 @@ class IssueRelationChoices(models.TextChoices):
     START_BEFORE = "start_before", "Start Before"
     FINISH_BEFORE = "finish_before", "Finish Before"
     IMPLEMENTED_BY = "implemented_by", "Implemented By"
+    DISCOVERED_FROM = "discovered_from", "Discovered From"
 
 
 # Bidirectional relation pairs: (forward, reverse)
@@ -303,6 +304,7 @@ IssueRelationChoices._RELATION_PAIRS = (
     ("start_before", "start_after"),
     ("finish_before", "finish_after"),
     ("implemented_by", "implements"),
+    ("discovered_from", "discovered"),
 )
 
 # Generate reverse mapping from pairs

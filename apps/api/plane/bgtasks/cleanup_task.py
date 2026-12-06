@@ -23,12 +23,14 @@ from plane.db.models import (
     AgentSession,
     EmailDelivery,
     EmailNotificationLog,
+    IdempotencyKey,
     PageVersion,
     APIActivityLog,
     IssueDescriptionVersion,
     WebhookLog,
 )
 from plane.utils.exception_logger import log_exception
+from plane.utils.idempotency import expiry
 
 
 logger = logging.getLogger("plane.worker")
@@ -262,3 +264,9 @@ def prune_audit_events():
             [timezone.now() - timedelta(days=AUDIT_RETENTION_DAYS)],
         )
         return cursor.rowcount
+
+
+@shared_task
+def delete_idempotency_keys():
+    """Delete the answers kept for an Idempotency-Key once their day is over (E31)."""
+    return IdempotencyKey.objects.filter(created_at__lt=expiry()).delete()[0]

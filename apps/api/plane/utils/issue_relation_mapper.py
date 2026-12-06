@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+
 def get_inverse_relation(relation_type):
     relation_mapping = {
         "start_after": "start_before",
@@ -12,6 +13,8 @@ def get_inverse_relation(relation_type):
         "finish_before": "finish_after",
         "implemented_by": "implements",
         "implements": "implemented_by",
+        "discovered_from": "discovered",
+        "discovered": "discovered_from",
     }
     return relation_mapping.get(relation_type, relation_type)
 
@@ -27,6 +30,8 @@ def get_actual_relation(relation_type):
         "finish_before": "finish_before",
         "implemented_by": "implemented_by",
         "implements": "implemented_by",
+        "discovered_from": "discovered_from",
+        "discovered": "discovered_from",
     }
 
     return actual_relation.get(relation_type, relation_type)

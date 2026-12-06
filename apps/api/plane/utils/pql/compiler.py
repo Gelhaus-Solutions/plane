@@ -888,6 +888,8 @@ RELATION_TYPES = {
     "finish_after": ("finish_before", True),
     "implemented_by": ("implemented_by", False),
     "implements": ("implemented_by", True),
+    "discovered_from": ("discovered_from", False),
+    "discovered": ("discovered_from", True),
 }
 SYMMETRIC_RELATION_TYPES = ("relates_to", "duplicate")
 
