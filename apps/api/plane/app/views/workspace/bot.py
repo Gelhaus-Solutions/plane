@@ -13,6 +13,7 @@ from plane.app.serializers import BotTokenSecretSerializer, BotTokenSerializer, 
 from plane.app.views.base import BaseAPIView
 from plane.db.models import APIToken, BotTypeEnum, Project, Workspace, WorkspaceBot, WorkspaceMember
 from plane.utils import bots
+from plane.utils.audit import record
 from plane.utils.bots import BotError
 
 # Bots people manage here; the system bot belongs to Plane
@@ -69,35 +70,76 @@ class WorkspaceBotEndpoint(_BotMixin, BaseAPIView):
             return _bad_request(str(error))
         except (Project.DoesNotExist, AttributeError, ValueError):
             return _bad_request("Each project needs a project_id from this workspace")
+        record(
+            "bot.created",
+            workspace_id=bot.workspace_id,
+            target=bot,
+            target_label=bot.user.display_name,
+            after={"role": _role(request.data.get("role")), "projects": len(projects)},
+        )
         return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_201_CREATED)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def patch(self, request, slug, pk):
         bot = self.get_bot(slug, pk)
         user = bot.user
+        before, after = {}, {}
+        was_active = user.is_active
         if "name" in request.data:
             name = (request.data.get("name") or "").strip()
             if not name or len(name) > 255:
                 return _bad_request("A bot needs a name of at most 255 characters")
+            if name != user.display_name:
+                before["name"], after["name"] = user.display_name, name
             user.display_name = name
             user.first_name = name
             user.save(update_fields=["display_name", "first_name"])
         if "description" in request.data:
-            bot.description = request.data.get("description") or ""
+            description = request.data.get("description") or ""
+            if description != bot.description:
+                before["description"], after["description"] = bot.description, description
+            bot.description = description
             bot.save(update_fields=["description", "updated_at"])
         if "role" in request.data:
             role = _role(request.data.get("role"))
             if role not in bots.ROLES:
                 return _bad_request("role must be 5 (guest), 15 (member) or 20 (admin)")
+            previous_role = (
+                WorkspaceMember.objects.filter(workspace_id=bot.workspace_id, member=user)
+                .values_list("role", flat=True)
+                .first()
+            )
+            if role != previous_role:
+                before["role"], after["role"] = previous_role, role
             WorkspaceMember.objects.filter(workspace_id=bot.workspace_id, member=user).update(role=role)
         if "is_active" in request.data:
             bots.set_active(bot, bool(request.data.get("is_active")))
         bot.refresh_from_db()
+        if after:
+            record(
+                "bot.updated",
+                workspace_id=bot.workspace_id,
+                target=bot,
+                target_label=bot.user.display_name,
+                before=before,
+                after=after,
+            )
+        if bot.user.is_active != was_active:
+            record(
+                "bot.enabled" if bot.user.is_active else "bot.disabled",
+                workspace_id=bot.workspace_id,
+                target=bot,
+                target_label=bot.user.display_name,
+                before={"is_active": was_active},
+                after={"is_active": bot.user.is_active},
+            )
         return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def delete(self, request, slug, pk):
-        bots.delete_bot(self.get_bot(slug, pk))
+        bot = self.get_bot(slug, pk)
+        record("bot.deleted", workspace_id=bot.workspace_id, target=bot, target_label=bot.user.display_name)
+        bots.delete_bot(bot)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -112,6 +154,13 @@ class WorkspaceBotProjectEndpoint(_BotMixin, BaseAPIView):
             return _bad_request(str(error))
         except (Project.DoesNotExist, ValueError):
             return _bad_request("project_id must be a project in this workspace")
+        record(
+            "bot.project_added",
+            workspace_id=bot.workspace_id,
+            target=bot,
+            target_label=bot.user.display_name,
+            after={"project_id": str(project.id), "role": _role(request.data.get("role"))},
+        )
         return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
@@ -119,6 +168,13 @@ class WorkspaceBotProjectEndpoint(_BotMixin, BaseAPIView):
         bot = self.get_bot(slug, pk)
         project = Project.objects.get(pk=project_id, workspace_id=bot.workspace_id)
         bots.remove_from_project(bot, project)
+        record(
+            "bot.project_removed",
+            workspace_id=bot.workspace_id,
+            target=bot,
+            target_label=bot.user.display_name,
+            before={"project_id": str(project.id)},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -139,6 +195,13 @@ class WorkspaceBotTokenEndpoint(_BotMixin, BaseAPIView):
             token = bots.issue_token(bot, **serializer.validated_data)
         except BotError as error:
             return _bad_request(str(error))
+        record(
+            "api_token.created",
+            workspace_id=bot.workspace_id,
+            target=token,
+            target_label=token.label,
+            after={"bot": bot.user.display_name, "access": token.access, "expired_at": token.expired_at},
+        )
         # The secret is shown once, here
         return Response(BotTokenSecretSerializer(token).data, status=status.HTTP_201_CREATED)
 
@@ -151,7 +214,16 @@ class WorkspaceBotTokenDetailEndpoint(_BotMixin, BaseAPIView):
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def post(self, request, slug, pk, token_id):
         """Rotate: a new secret with the same settings; the old one stops working."""
-        replacement = bots.rotate_token(self.get_token(slug, pk, token_id))
+        token = self.get_token(slug, pk, token_id)
+        replacement = bots.rotate_token(token)
+        record(
+            "api_token.rotated",
+            workspace_id=replacement.workspace_id,
+            target=replacement,
+            target_label=replacement.label,
+            before={"token_id": str(token.id)},
+            after={"bot": token.user.display_name, "access": replacement.access},
+        )
         return Response(BotTokenSecretSerializer(replacement).data, status=status.HTTP_201_CREATED)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
@@ -159,4 +231,11 @@ class WorkspaceBotTokenDetailEndpoint(_BotMixin, BaseAPIView):
         token = self.get_token(slug, pk, token_id)
         token.is_active = False
         token.save(update_fields=["is_active"])
+        record(
+            "api_token.revoked",
+            workspace_id=token.workspace_id,
+            target=token,
+            target_label=token.label,
+            after={"bot": token.user.display_name},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
