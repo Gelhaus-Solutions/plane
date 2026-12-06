@@ -106,7 +106,9 @@ class WorkspaceViewViewSet(BaseViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            serializer = IssueViewSerializer(workspace_view, data=request.data, partial=True)
+            serializer = IssueViewSerializer(
+                workspace_view, data=request.data, partial=True, context={"request": request, "slug": slug}
+            )
 
             if serializer.is_valid():
                 serializer.save()
@@ -398,7 +400,9 @@ class IssueViewViewSet(BaseViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            serializer = IssueViewSerializer(issue_view, data=request.data, partial=True)
+            serializer = IssueViewSerializer(
+                issue_view, data=request.data, partial=True, context={"request": request, "slug": slug}
+            )
 
             if serializer.is_valid():
                 serializer.save()

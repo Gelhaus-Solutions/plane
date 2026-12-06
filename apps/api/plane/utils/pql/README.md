@@ -102,6 +102,21 @@ Conditions on their own:
   ISO date-time or `now()` against a date-time field compares the time of day.
 - Week functions follow the user's "start of the week" preference.
 
+## Saved views
+
+A view's query is its `pql` (`IssueView.pql`); a client runs the view by sending it as `?pql=` to a work item list.
+Views take their query in one of three forms, on `POST` and `PATCH` of project and workspace views:
+
+| Sent | Stored |
+|---|---|
+| `pql` | the text, checked against the workspace (a bad query is a 400 with the position, as on the lists); `rich_filters` and `filters` are cleared |
+| `rich_filters` (chips) | the chips as sent, and their PQL (`rich_filters.py`) |
+| `filters` (the old flat form) | `LegacyToRichFiltersConverter`'s chips in `rich_filters`, and the PQL; relative dates (`2_weeks;after;fromnow`) become `daysFromNow(14)`, which the converter leaves out |
+
+`pql` together with `rich_filters` or `filters` is a 400. An empty value of the one sent clears all three. A request
+that sends none of them leaves the query alone. Migration `0147` wrote the PQL of every view that had chips or old
+filters.
+
 ## Conformance corpus
 
 `conformance/parse.json` lists queries with their expected syntax tree (`to_dict()` form, without positions) and

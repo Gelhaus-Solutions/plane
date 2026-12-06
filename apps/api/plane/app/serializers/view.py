@@ -4,11 +4,17 @@
 
 # Third party imports
 from rest_framework import serializers
+from rest_framework.fields import empty
 
 # Module imports
 from .base import DynamicBaseSerializer
 from plane.db.models import IssueView
+from plane.utils.filters import LegacyToRichFiltersConverter
 from plane.utils.issue_filters import issue_filters
+from plane.utils.pql.backend import PQLQueryError
+from plane.utils.pql.compiler import PQLContext, compile_pql
+from plane.utils.pql.errors import PQLError
+from plane.utils.pql.rich_filters import RichFilterError, rich_filters_to_pql, view_query_to_pql
 
 
 class ViewIssueListSerializer(serializers.Serializer):
@@ -70,6 +76,74 @@ class IssueViewSerializer(DynamicBaseSerializer):
             "created_by",
             "updated_by",
         ]
+
+    def _workspace_slug(self):
+        if "slug" in self.context:
+            return self.context["slug"]
+        view = self.context.get("view")
+        return view.kwargs.get("slug") if view is not None else None
+
+    def _check_pql(self, text):
+        request = self.context.get("request")
+        if request is None:
+            return
+        try:
+            compile_pql(text, PQLContext.for_request(request, self._workspace_slug()))
+        except PQLError as error:
+            self._pql_error = error
+            raise serializers.ValidationError({"pql": error.message})
+
+    def run_validation(self, data=empty):
+        value = super().run_validation(data)
+        if value.get("pql"):
+            self._check_pql(value["pql"])
+        return value
+
+    def is_valid(self, *, raise_exception=False):
+        """A refused query keeps its position as a number, as on the work item lists."""
+        self._pql_error = None
+        valid = super().is_valid(raise_exception=False)
+        if not valid and self._pql_error is not None:
+            self._errors = PQLQueryError(self._pql_error).detail
+            if raise_exception:
+                raise PQLQueryError(self._pql_error)
+        elif not valid and raise_exception:
+            raise serializers.ValidationError(self.errors)
+        return valid
+
+    def validate(self, attrs):
+        """A view's query is PQL. It comes as ``pql``, or as chips (``rich_filters``) or the old flat ``filters``,
+        which are written out as PQL. ``pql`` and chips in one request are refused: there would be two queries."""
+        attrs = super().validate(attrs)
+        if not any(key in attrs for key in ("pql", "rich_filters", "filters")):
+            return attrs
+
+        pql = (attrs.get("pql") or "").strip()
+        rich = attrs.get("rich_filters") or {}
+        legacy = attrs.get("filters") or {}
+
+        if pql:
+            if rich or legacy:
+                raise serializers.ValidationError({"pql": "Send pql, or rich_filters, not both."})
+            attrs["pql"] = pql
+            attrs["rich_filters"] = {}
+            attrs["filters"] = {}
+            return attrs
+
+        try:
+            if rich:
+                attrs["pql"] = rich_filters_to_pql(rich)
+            else:
+                attrs["pql"] = view_query_to_pql({}, legacy)
+                # The chip form of old flat filters, for clients that still read it
+                attrs["rich_filters"] = LegacyToRichFiltersConverter().convert(legacy, strict=False) if legacy else {}
+        except RichFilterError as error:
+            raise serializers.ValidationError({"rich_filters" if rich else "filters": str(error)})
+        if not attrs["pql"]:
+            # Nothing left to filter by
+            attrs["rich_filters"] = {}
+            attrs["filters"] = {}
+        return attrs
 
     def create(self, validated_data):
         query_params = validated_data.get("filters", {})
