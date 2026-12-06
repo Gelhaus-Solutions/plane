@@ -17,6 +17,7 @@ from plane.mcp.tools import (
     number,
     optional,
     resolve_state,
+    resolve_work_items,
     split_ids,
     string_list,
     text,
@@ -36,6 +37,7 @@ WRITABLE = (
     "type_id",
     "point",
     "description_html",
+    "description_markdown",
     "priority",
     "sort_order",
     "is_draft",
@@ -53,7 +55,7 @@ def _items(ctx, args):
 
 def _body(args):
     body = keep(args, WRITABLE)
-    if "description_html" not in body and args.get("description_stripped"):
+    if "description_html" not in body and "description_markdown" not in body and args.get("description_stripped"):
         paragraphs = [p.strip() for p in re.split(r"\n\s*\n", args["description_stripped"]) if p.strip()]
         body["description_html"] = "".join(f"<p>{html.escape(p)}</p>" for p in paragraphs) or "<p></p>"
     for name in ("assignees", "labels"):
@@ -108,7 +110,10 @@ def _named_state(ctx, args, body):
 
 
 def create(ctx, args):
-    return create_once(ctx, _items(ctx, args), _named_state(ctx, args, _body(args)))
+    body = _named_state(ctx, args, _body(args))
+    if args.get("discovered_from"):
+        body["discovered_from"] = resolve_work_items(ctx, [args["discovered_from"]])[0]
+    return create_once(ctx, _items(ctx, args), body, idempotency_key=args.get("idempotency_key"))
 
 
 def update(ctx, args):
@@ -174,12 +179,15 @@ remove_user_id take members by id, display name, email or full name; labels, add
 labels by id or name; type_id takes a UUID.
 description_html is stored as given: send real HTML such as <p>text</p>, never escaped text such as &lt;p&gt;.
 Close an item you finished once it is verified: move it to a completed state.
+description_markdown is Markdown, turned into HTML for you; send it or description_html, not both.
 description_stripped is plain text, wrapped into paragraphs; description_html wins if both are given.
 fields names the keys to return, separated by commas; description_stripped there returns the description as plain
 text.
 On update an empty string leaves a field alone; assignees=[] or labels=[] clear the list; start_date=null or
 target_date=null clear the date.
-A create whose external_source and external_id already exist returns that item, marked "existing": true.
+A create whose external_source and external_id already exist, or whose idempotency_key already made an item, returns
+that item, marked "existing": true. Send a fresh idempotency_key per intended item and reuse it to retry. A follow-up
+found while working on another item names it in discovered_from (key or id).
 count groups by state_id, state__group, priority, project_id, type_id, labels__id, assignees__id,
     issue_module__module_id, cycle_id, created_by, target_date or start_date."""
 
@@ -194,13 +202,16 @@ Tool(
         "items": {"anyOf": [{"items": {"type": "object"}, "type": "array"}, {"type": "null"}], "default": None},
         "cursor": text(),
         "description_html": text(),
+        "description_markdown": text(),
         "description_stripped": text(),
+        "discovered_from": text(),
         "estimate_point": text(),
         "expand": text(),
         "external_id": text(),
         "external_source": text(),
         "fields": text(),
         "group_by": text(),
+        "idempotency_key": text(),
         "is_draft": optional("boolean"),
         "labels": string_list(),
         "name": text(),

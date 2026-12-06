@@ -8,6 +8,7 @@ import re
 import uuid
 
 from plane.mcp.dispatch import call
+from plane.utils.markdown_input import to_html
 from plane.mcp.tools import (
     Tool,
     ToolError,
@@ -81,15 +82,28 @@ def _readable(data):
 
 def _comment_body(ctx, args):
     body = keep(args, COMMENT_FIELDS)
+    if "comment_markdown" in args and args["comment_markdown"] is not None:
+        if body.get("comment_html"):
+            raise ToolError("Send comment_markdown or comment_html, not both")
+        body["comment_html"] = to_html(args["comment_markdown"])
     if "comment_html" in body:
         body["comment_html"] = _mentions_in(ctx, args, body["comment_html"])
     return body
 
 
+def comment_create(ctx, args):
+    if not args.get("comment_html") and not args.get("comment_markdown"):
+        raise ToolError("comment_html or comment_markdown is required")
+    body = _comment_body(ctx, args)
+    return create_once(ctx, _item(ctx, args, "comments/"), body, _readable, args.get("idempotency_key"))
+
+
 def comment_update(ctx, args):
     body = _comment_body(ctx, args)
     if not body:
-        raise ToolError("Nothing to change: pass comment_html, access, external_source or external_id")
+        raise ToolError(
+            "Nothing to change: pass comment_html, comment_markdown, access, external_source or external_id"
+        )
     return _readable(api(ctx, "PATCH", _item(ctx, args, f"comments/{args['comment_id']}/"), body=body))
 
 
@@ -100,15 +114,18 @@ Tool(
 Actions:
   list (project_id, workitem_id; optional cursor, per_page);
   retrieve (project_id, workitem_id, comment_id);
-  create (project_id, workitem_id, comment_html; optional access, external_source, external_id);
+  create (project_id, workitem_id, comment_html or comment_markdown; optional access, external_source, external_id,
+      idempotency_key);
   update (project_id, workitem_id, comment_id; optional comment_html, access, external_source, external_id);
   delete (project_id, workitem_id, comment_id);
   batch_create (items: up to 100 objects with create's fields) -- the call's other arguments apply to every item.
 
 The work item can be named by its key instead: workitem_id "ENG-42", and project_id is then not needed. A create
-whose external_source and external_id already exist returns that comment, marked "existing": true.
+whose external_source and external_id already exist, or whose idempotency_key already made a comment, returns that
+comment, marked "existing": true.
 
-comment_html is HTML, e.g. '<p>Looks good.</p>'. access is INTERNAL or EXTERNAL.
+comment_html is HTML, e.g. '<p>Looks good.</p>'; comment_markdown is Markdown instead, turned into HTML for you.
+access is INTERNAL or EXTERNAL.
 To mention someone, write @[<user uuid>] inline, as in '<p>@[<user uuid>] can you review?</p>': the chip and the
 notification are generated for you. A bare @name is ordinary text that notifies nobody. The id must belong to a member
 of the work item's project; `member list_project` resolves a name to one. Mentions read back in the same form.""",
@@ -116,9 +133,11 @@ of the work item's project; `member list_project` resolves a name to one. Mentio
         "access": text(),
         "comment_html": text(),
         "comment_id": text(),
+        "comment_markdown": text(),
         "cursor": text(),
         "external_id": text(),
         "external_source": text(),
+        "idempotency_key": text(),
         "items": {"anyOf": [{"items": {"type": "object"}, "type": "array"}, {"type": "null"}], "default": None},
         "per_page": integer(),
         "project_id": text(),
@@ -133,10 +152,7 @@ of the work item's project; `member list_project` resolves a name to one. Mentio
             ("project_id", "workitem_id", "comment_id"),
             lambda ctx, a: _readable(api(ctx, "GET", _item(ctx, a, f"comments/{a['comment_id']}/"))),
         ),
-        "create": (
-            ("project_id", "workitem_id", "comment_html"),
-            lambda ctx, a: create_once(ctx, _item(ctx, a, "comments/"), _comment_body(ctx, a), _readable),
-        ),
+        "create": (("project_id", "workitem_id"), comment_create),
         "update": (("project_id", "workitem_id", "comment_id"), comment_update),
         "delete": (
             ("project_id", "workitem_id", "comment_id"),
@@ -158,6 +174,8 @@ RELATION_TYPES = (
     "start_after",
     "finish_before",
     "finish_after",
+    "discovered_from",
+    "discovered",
 )
 
 
@@ -181,8 +199,9 @@ Actions:
   list_definitions, create_definition, update_definition, delete_definition -- not available on this Plane yet
       (custom relation definitions do not exist here).
 
-relation_type is blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before or
-finish_after, read from workitem_id: relation_type=blocked_by means workitem_id is blocked by each of workitem_ids.
+relation_type is blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before,
+finish_after, discovered_from or discovered, read from workitem_id: relation_type=blocked_by means workitem_id is
+blocked by each of workitem_ids; discovered_from means workitem_id was found while working on each of workitem_ids.
 workitem_ids takes keys (ENG-42) or ids.
 Related work items may be in other projects of the workspace.""",
     {

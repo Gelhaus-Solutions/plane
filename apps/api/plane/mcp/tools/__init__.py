@@ -210,13 +210,17 @@ def batch(tool, action, noun):
     return run
 
 
-def create_once(ctx, path, body, readable=lambda data: data):
-    """POST that returns what already exists, marked existing, when its external_source and external_id do."""
-    result = call(ctx, "POST", path, body=body)
+def create_once(ctx, path, body, readable=lambda data: data, idempotency_key=None):
+    """POST that returns what already exists, marked existing, when its external_source and external_id do, or when
+    its idempotency_key already made it."""
+    headers = {"Idempotency-Key": str(idempotency_key)} if idempotency_key else None
+    result = call(ctx, "POST", path, body=body, headers=headers)
     if result.status == 409 and isinstance(result.data, dict) and result.data.get("id"):
         return {**readable(api(ctx, "GET", f"{path}{result.data['id']}/")), "existing": True}
     if not result.ok:
         raise ToolError(failure(result))
+    if result.replayed and isinstance(result.data, dict):
+        return {**readable(result.data), "existing": True}
     return readable(result.data)
 
 

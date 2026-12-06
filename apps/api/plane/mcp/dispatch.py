@@ -36,6 +36,7 @@ class ApiResult:
     status: int
     data: object
     location: str = None
+    replayed: bool = False
 
     @property
     def ok(self):
@@ -51,12 +52,13 @@ def _clean(query):
     return out
 
 
-def call(ctx, method, path, query=None, body=None):
+def call(ctx, method, path, query=None, body=None, headers=None):
     """Run one public API request; ``path`` is relative to ``/api/v1/``."""
     url = API_PREFIX + path.lstrip("/")
     query = _clean(query)
     full = url + ("?" + urlencode(query, doseq=True) if query else "")
-    factory = RequestFactory(HTTP_HOST=ctx.host, HTTP_X_API_KEY=ctx.token, HTTP_USER_AGENT=ctx.user_agent)
+    extra = {f"HTTP_{name.upper().replace('-', '_')}": value for name, value in (headers or {}).items()}
+    factory = RequestFactory(HTTP_HOST=ctx.host, HTTP_X_API_KEY=ctx.token, HTTP_USER_AGENT=ctx.user_agent, **extra)
     builder = getattr(factory, method.lower())
     if method.upper() in ("POST", "PATCH", "PUT"):
         request = builder(full, data=json.dumps(body or {}), content_type="application/json", secure=ctx.secure)
@@ -74,4 +76,6 @@ def call(ctx, method, path, query=None, body=None):
         data = json.loads(content) if content else None
     except ValueError:
         data = {"error": content.decode(errors="replace")[:500]}
-    return ApiResult(response.status_code, data, response.get("Location"))
+    return ApiResult(
+        response.status_code, data, response.get("Location"), response.get("Idempotent-Replayed") == "true"
+    )

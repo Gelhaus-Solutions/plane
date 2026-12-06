@@ -2,7 +2,7 @@
   "_source": "Tool names, actions and argument shapes of the MCP server agents used on 2026-10-14 (uvx plane-mcp-server), recorded from its tool listing (D6): groups 1 to 3. The native /mcp must keep them.",
   "workitem": {
     "actions": ["list", "list_archived", "retrieve", "retrieve_by_identifier", "search", "count", "create", "update", "delete", "archive", "manage_assignee", "manage_label", "batch_create", "batch_update"],
-    "properties": {"add_label_id": "string", "add_user_id": "string", "archive": "boolean|null", "assignees": "array|null", "cursor": "string", "description_html": "string", "description_stripped": "string", "estimate_point": "string", "expand": "string", "external_id": "string", "external_source": "string", "fields": "string", "group_by": "string", "is_draft": "boolean|null", "items": "array|null", "labels": "array|null", "name": "string", "order_by": "string", "parent": "string", "per_page": "integer", "point": "integer", "pql": "string", "priority": "string", "project_id": "string", "query": "string", "remove_label_id": "string", "remove_user_id": "string", "sort_order": "number", "start_date": "null|string", "state": "string", "sub_group_by": "string", "target_date": "null|string", "type_id": "string", "workitem_id": "string", "workitem_identifier": "string"}
+    "properties": {"add_label_id": "string", "add_user_id": "string", "archive": "boolean|null", "assignees": "array|null", "cursor": "string", "description_html": "string", "description_markdown": "string", "description_stripped": "string", "discovered_from": "string", "estimate_point": "string", "expand": "string", "external_id": "string", "external_source": "string", "fields": "string", "group_by": "string", "idempotency_key": "string", "is_draft": "boolean|null", "items": "array|null", "labels": "array|null", "name": "string", "order_by": "string", "parent": "string", "per_page": "integer", "point": "integer", "pql": "string", "priority": "string", "project_id": "string", "query": "string", "remove_label_id": "string", "remove_user_id": "string", "sort_order": "number", "start_date": "null|string", "state": "string", "sub_group_by": "string", "target_date": "null|string", "type_id": "string", "workitem_id": "string", "workitem_identifier": "string"}
   },
   "project": {
     "actions": ["list", "retrieve", "create", "update", "delete", "archive", "unarchive", "worklog_summary", "get_features", "update_features", "provision"],
@@ -30,7 +30,7 @@
   },
   "workitem_comment": {
     "actions": ["list", "retrieve", "create", "update", "delete", "batch_create"],
-    "properties": {"access": "string", "comment_html": "string", "comment_id": "string", "cursor": "string", "external_id": "string", "external_source": "string", "items": "array|null", "per_page": "integer", "project_id": "string", "workitem_id": "string"}
+    "properties": {"access": "string", "comment_html": "string", "comment_id": "string", "comment_markdown": "string", "cursor": "string", "external_id": "string", "external_source": "string", "idempotency_key": "string", "items": "array|null", "per_page": "integer", "project_id": "string", "workitem_id": "string"}
   },
   "workitem_relation": {
     "actions": ["list", "create", "delete", "list_definitions", "create_definition", "update_definition", "delete_definition"],
