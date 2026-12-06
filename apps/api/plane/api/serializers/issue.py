@@ -30,6 +30,7 @@ from plane.db.models import (
 from plane.utils.provenance import resolver
 from plane.utils.priorities import LEVELS, find_priority
 from plane.utils.content_validator import (
+    escaped_html_error,
     validate_html_content,
     validate_binary_data,
 )
@@ -128,6 +129,10 @@ class IssueSerializer(BaseSerializer):
             and data.get("start_date", None) > data.get("target_date", None)
         ):
             raise serializers.ValidationError("Start date cannot exceed target date")
+
+        escaped = escaped_html_error("description_html", data.get("description_html"))
+        if escaped:
+            raise serializers.ValidationError({"description_html": escaped})
 
         try:
             if data.get("description_html", None) is not None:
@@ -784,6 +789,19 @@ class IssueCommentCreateSerializer(BaseSerializer):
             "comment_stripped",
             "edited_at",
         ]
+
+    def validate(self, data):
+        # the same rules as a description: escaped markup is refused, the rest sanitized
+        escaped = escaped_html_error("comment_html", data.get("comment_html"))
+        if escaped:
+            raise serializers.ValidationError({"comment_html": escaped})
+        if data.get("comment_html"):
+            is_valid, error_msg, sanitized_html = validate_html_content(data["comment_html"])
+            if not is_valid:
+                raise serializers.ValidationError({"comment_html": "HTML content is not valid"})
+            if sanitized_html is not None:
+                data["comment_html"] = sanitized_html
+        return data
 
 
 class IssueCommentSerializer(BaseSerializer):
