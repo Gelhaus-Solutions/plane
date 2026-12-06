@@ -63,6 +63,8 @@ class IssueView(WorkspaceBaseModel):
     display_filters = models.JSONField(default=get_default_display_filters)
     display_properties = models.JSONField(default=get_default_display_properties)
     rich_filters = models.JSONField(default=dict)
+    # The view's query. rich_filters and filters keep the chip form for clients that still read it
+    pql = models.TextField(blank=True, default="")
     access = models.PositiveSmallIntegerField(default=1, choices=((0, "Private"), (1, "Public")))
     sort_order = models.FloatField(default=65535)
     logo_props = models.JSONField(default=dict)
