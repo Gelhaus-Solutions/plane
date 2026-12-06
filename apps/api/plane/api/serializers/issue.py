@@ -28,6 +28,7 @@ from plane.db.models import (
     EstimatePoint,
 )
 from plane.utils.provenance import resolver
+from plane.utils import creation_rules
 from plane.utils.priorities import LEVELS, find_priority
 from plane.utils.content_validator import (
     validate_html_content,
@@ -99,6 +100,7 @@ class IssueSerializer(BaseSerializer):
 
     def to_internal_value(self, data):
         # priority takes a level or a workspace priority's name or id (E35); a name sets both the level and the row
+        data = self._with_creation_defaults(data)
         value = data.get("priority") if hasattr(data, "get") else None
         if isinstance(value, str) and value.lower() not in LEVELS:
             row = find_priority(self._workspace_id(), value)
@@ -106,6 +108,21 @@ class IssueSerializer(BaseSerializer):
                 data = data.copy()
                 data["priority"], data["priority_option"] = row.level, str(row.id)
         return super().to_internal_value(data)
+
+    def _creation_rules(self, data):
+        """The rules binding this create (E31): an agent's work item, of the type it names or the project's default."""
+        if self.instance is not None or not self.context.get("project_id") or not creation_rules.agent_made():
+            return {}, None
+        issue_type = data.get("type_id") if hasattr(data, "get") else None
+        if issue_type and not creation_rules.is_uuid(issue_type):
+            return {}, None
+        return creation_rules.rules_for(self.context["project_id"], issue_type)
+
+    def _with_creation_defaults(self, data):
+        if not hasattr(data, "get"):
+            return data
+        self._rules, self._type_name = self._creation_rules(data)
+        return creation_rules.apply_defaults(self._rules, data) if self._rules else data
 
     def validate_priority_option(self, value):
         if value is not None and value.workspace_id != self._workspace_id():
@@ -208,6 +225,10 @@ class IssueSerializer(BaseSerializer):
             ).exists()
         ):
             raise serializers.ValidationError("Estimate point is not valid please pass a valid estimate_point_id")
+
+        missed = creation_rules.missing(getattr(self, "_rules", None), data)
+        if missed:
+            raise serializers.ValidationError(creation_rules.refusal(getattr(self, "_type_name", None), missed))
 
         return data
 
@@ -612,6 +633,8 @@ class IssueRelationCreateSerializer(serializers.Serializer):
         ("start_after", "Start After"),
         ("finish_before", "Finish Before"),
         ("finish_after", "Finish After"),
+        ("discovered_from", "Discovered From"),
+        ("discovered", "Discovered"),
     ]
 
     relation_type = serializers.ChoiceField(

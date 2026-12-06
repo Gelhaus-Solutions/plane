@@ -80,6 +80,7 @@ from .invite import WorkspaceInvitationsViewset
 
 from .sticky import StickyViewSet
 
+from .creation_rules import CreationRulesAPIEndpoint, CreationRulesListAPIEndpoint
 from .priority import PriorityListCreateAPIEndpoint, PriorityDetailAPIEndpoint
 from .work_brief import WorkItemBriefAPIEndpoint
 from .property import (

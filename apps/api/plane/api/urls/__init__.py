@@ -4,6 +4,7 @@
 
 from .agent_session import urlpatterns as agent_session_patterns
 from .asset import urlpatterns as asset_patterns
+from .creation_rules import urlpatterns as creation_rules_patterns
 from .cycle import urlpatterns as cycle_patterns
 from .dashboard import urlpatterns as dashboard_patterns
 from .epic import urlpatterns as epic_patterns
@@ -24,6 +25,7 @@ from .sticky import urlpatterns as sticky_patterns
 urlpatterns = [
     *agent_session_patterns,
     *asset_patterns,
+    *creation_rules_patterns,
     *cycle_patterns,
     *dashboard_patterns,
     *epic_patterns,

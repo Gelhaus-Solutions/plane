@@ -36,6 +36,8 @@ class ProjectIssueType(ProjectBaseModel):
     issue_type = models.ForeignKey("db.IssueType", related_name="project_issue_types", on_delete=models.CASCADE)
     level = models.PositiveIntegerField(default=0)
     is_default = models.BooleanField(default=False)
+    # Required fields and defaults for work items agents create of this type in this project (E31)
+    creation_rules = models.JSONField(default=dict, blank=True)
 
     class Meta:
         unique_together = ["project", "issue_type", "deleted_at"]
