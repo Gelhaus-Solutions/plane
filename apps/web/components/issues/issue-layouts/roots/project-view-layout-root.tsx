@@ -60,7 +60,7 @@ export const ProjectViewLayoutRoot = observer(function ProjectViewLayoutRoot() {
         displayFilters: workItemFilters?.displayFilters,
         displayProperties: workItemFilters?.displayProperties,
         kanbanFilters: workItemFilters?.kanbanFilters,
-        richFilters: projectView.rich_filters,
+        richFilters: projectView.pql ? {} : projectView.rich_filters,
       }
     : undefined;
 
