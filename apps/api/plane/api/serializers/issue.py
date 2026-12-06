@@ -603,21 +603,13 @@ class IssueRelationCreateSerializer(serializers.Serializer):
     Validates relation types and ensures proper issue ID format.
     """
 
-    RELATION_TYPE_CHOICES = [
-        ("blocking", "Blocking"),
-        ("blocked_by", "Blocked By"),
-        ("duplicate", "Duplicate"),
-        ("relates_to", "Relates To"),
-        ("start_before", "Start Before"),
-        ("start_after", "Start After"),
-        ("finish_before", "Finish Before"),
-        ("finish_after", "Finish After"),
-    ]
-
-    relation_type = serializers.ChoiceField(
-        choices=RELATION_TYPE_CHOICES,
+    relation_type = serializers.CharField(
         required=True,
-        help_text="Type of relationship between work items",
+        max_length=40,
+        help_text=(
+            "Type of relationship between work items: blocking, blocked_by, duplicate, relates_to, start_before, "
+            "start_after, finish_before, finish_after, or the key of a relation type of the workspace"
+        ),
     )
     issues = serializers.ListField(
         child=serializers.UUIDField(),

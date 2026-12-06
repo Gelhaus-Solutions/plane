@@ -81,6 +81,7 @@ from .invite import WorkspaceInvitationsViewset
 from .sticky import StickyViewSet
 
 from .priority import PriorityListCreateAPIEndpoint, PriorityDetailAPIEndpoint
+from .relation_type import RelationTypeListCreateAPIEndpoint, RelationTypeDetailAPIEndpoint
 from .work_brief import WorkItemBriefAPIEndpoint
 from .property import (
     PropertyDetailAPIEndpoint,

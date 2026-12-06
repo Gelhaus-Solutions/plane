@@ -94,7 +94,7 @@ from plane.bgtasks.storage_metadata_task import get_asset_object_metadata
 from .base import BaseAPIView
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
-from plane.utils.issue_relation_mapper import get_actual_relation
+from plane.utils.relation_types import custom_relation_types, relation_names, resolve_relation
 from plane.utils.pql.backend import apply_pql, pql_params
 from plane.utils.pql.compiler import PQLContext
 from plane.bgtasks.webhook_task import model_activity
@@ -2631,6 +2631,7 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
             related_issue_project_id=F("related_issue__project_id"),
         )
 
+        workspace_id = issue.workspace_id
         response_data = {
             "blocking": [],
             "blocked_by": [],
@@ -2641,6 +2642,9 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
             "finish_after": [],
             "finish_before": [],
         }
+        custom = {row.key: row for row in custom_relation_types(workspace_id)}
+        for name in relation_names(workspace_id):
+            response_data.setdefault(name, [])
         seen_duplicate = set()
         seen_relates_to = set()
 
@@ -2694,6 +2698,17 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
                 if str(rel["issue_id"]) == str(issue_id):
                     response_data["finish_before"].append(
                         {"project_id": str(rel["related_issue_project_id"]), "issue_id": str(rel["related_issue_id"])}
+                    )
+            elif rt in custom:
+                relation = custom[rt]
+                mine, theirs = str(rel["issue_id"]) == str(issue_id), str(rel["related_issue_id"]) == str(issue_id)
+                if mine:
+                    response_data[relation.key].append(
+                        {"project_id": str(rel["related_issue_project_id"]), "issue_id": str(rel["related_issue_id"])}
+                    )
+                if theirs:
+                    response_data[relation.inverse_key].append(
+                        {"project_id": str(rel["issue_project_id"]), "issue_id": str(rel["issue_id"])}
                     )
 
         return Response(response_data, status=status.HTTP_200_OK)
@@ -2766,8 +2781,13 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
         # The URL issue is one side of every relation; bind it to the URL project too.
         Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
 
-        actual_relation = get_actual_relation(relation_type)
-        is_reverse = relation_type in ["blocking", "start_after", "finish_after"]
+        resolved = resolve_relation(project.workspace_id, relation_type)
+        if resolved is None:
+            return Response(
+                {"relation_type": [f'"{relation_type}" is not a relation type of this workspace.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        actual_relation, is_reverse = resolved
 
         # Scope to workspace to prevent cross-tenant IDOR
         # Relations can cross projects so only workspace scope is enforced

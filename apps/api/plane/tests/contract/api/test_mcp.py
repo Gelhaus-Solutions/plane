@@ -371,8 +371,10 @@ class TestWorkItemParts:
             bot_client, "workitem_relation", action="create", relation_type="duplicate", workitem_ids=[key], **where
         )
         assert not error, _
-        error, message = tool(bot_client, "workitem_relation", action="list_definitions")
-        assert error and "not available on this Plane yet" in message
+        error, definitions = tool(bot_client, "workitem_relation", action="list_definitions")
+        assert not error and definitions[0]["key"] == "blocked_by"
+        error, message = tool(bot_client, "workitem_relation", action="create_definition", name="Fixes")
+        assert error and "403" in message
 
         error, link = tool(bot_client, "workitem_link", action="create", url="https://example.com/spec", **where)
         assert not error, link

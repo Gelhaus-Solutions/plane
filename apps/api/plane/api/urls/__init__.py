@@ -14,6 +14,7 @@ from .module import urlpatterns as module_patterns
 from .page import urlpatterns as page_patterns
 from .priority import urlpatterns as priority_patterns
 from .project import urlpatterns as project_patterns
+from .relation_type import urlpatterns as relation_type_patterns
 from .property import urlpatterns as property_patterns
 from .state import urlpatterns as state_patterns
 from .user import urlpatterns as user_patterns
@@ -34,6 +35,7 @@ urlpatterns = [
     *page_patterns,
     *priority_patterns,
     *project_patterns,
+    *relation_type_patterns,
     *property_patterns,
     *state_patterns,
     *user_patterns,

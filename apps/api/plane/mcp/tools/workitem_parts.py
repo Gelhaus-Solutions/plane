@@ -161,12 +161,40 @@ RELATION_TYPES = (
 )
 
 
+def _definitions(ctx, suffix=""):
+    return f"workspaces/{ctx.slug}/relation-types/{suffix}"
+
+
+def _definition_body(args):
+    body = keep(args, ("name", "color"))
+    if args.get("inward"):
+        body["inverse_name"] = args["inward"]
+    return body
+
+
+def _named_relation(ctx, args):
+    """The relation name for a definition id, or a definition named by its label (either direction)."""
+    wanted = args.get("relation_definition_id")
+    label = (args.get("relation_definition_label") or "").strip().lower()
+    for row in api(ctx, "GET", _definitions(ctx)):
+        if wanted and row["id"] == wanted:
+            return row["key"]
+        if label and label in (row["name"].lower(), row["key"]):
+            return row["key"]
+        if label and label in (row["inverse_name"].lower(), row["inverse_key"]):
+            return row["inverse_key"]
+    raise ToolError("No relation definition matches: `workitem_relation list_definitions` lists them")
+
+
 def relation_create(ctx, args):
+    relation = args.get("relation_type")
     if args.get("relation_definition_id") or args.get("relation_definition_label"):
-        raise ToolError("Custom relation definitions are not available on this Plane yet: pass relation_type")
-    if args.get("relation_type") not in RELATION_TYPES:
-        raise ToolError(f"relation_type must be one of: {', '.join(RELATION_TYPES)}")
-    body = {"relation_type": args["relation_type"], "issues": resolve_work_items(ctx, args["workitem_ids"])}
+        relation = _named_relation(ctx, args)
+    if not relation:
+        raise ToolError(
+            f"relation_type must be one of: {', '.join(RELATION_TYPES)}, or the key of a custom relation definition"
+        )
+    body = {"relation_type": relation, "issues": resolve_work_items(ctx, args["workitem_ids"])}
     return api(ctx, "POST", _item(ctx, args, "relations/"), body=body)
 
 
@@ -178,11 +206,19 @@ Actions:
   list (project_id, workitem_id) -- the related work items grouped by relation type, each with its project_id;
   create (project_id, workitem_id, workitem_ids, relation_type);
   delete -- not available on this Plane yet;
-  list_definitions, create_definition, update_definition, delete_definition -- not available on this Plane yet
-      (custom relation definitions do not exist here).
+  list_definitions -- the relation types of the workspace: the built-in pairs and its own, with `key` and
+      `inverse_key`, how many relations use each, and whether it is symmetric;
+  create_definition (name; optional inward, color), update_definition (definition_id; optional name, inward,
+      color), delete_definition (definition_id) -- a workspace admin only.
 
 relation_type is blocking, blocked_by, duplicate, relates_to, start_before, start_after, finish_before or
-finish_after, read from workitem_id: relation_type=blocked_by means workitem_id is blocked by each of workitem_ids.
+finish_after, or a custom definition's key or inverse_key (relation_definition_id or relation_definition_label name
+one by its id or its label instead), read from workitem_id: relation_type=blocked_by means workitem_id is blocked by
+each of workitem_ids.
+A custom definition `name` is what workitem_id is to the others ("fixes"), `inward` what they are to it ("fixed by"):
+fixes then relates workitem_id as the fixer, and fixed_by (its inverse_key) the other way round. Leave inward out for
+a symmetric type, which reads the same from both items. A definition's names never change; `list` shows its relations
+under key and inverse_key. A definition in use cannot be deleted. Built-in pairs cannot be changed.
 workitem_ids takes keys (ENG-42) or ids.
 Related work items may be in other projects of the workspace.""",
     {
@@ -206,10 +242,19 @@ Related work items may be in other projects of the workspace.""",
         "list": (("project_id", "workitem_id"), lambda ctx, a: api(ctx, "GET", _item(ctx, a, "relations/"))),
         "create": (("project_id", "workitem_id", "workitem_ids"), relation_create),
         "delete": (("project_id", "workitem_id", "related_workitem_id"), None),
-        "list_definitions": ((), None),
-        "create_definition": (("name",), None),
-        "update_definition": (("definition_id",), None),
-        "delete_definition": (("definition_id",), None),
+        "list_definitions": ((), lambda ctx, a: api(ctx, "GET", _definitions(ctx))),
+        "create_definition": (
+            ("name",),
+            lambda ctx, a: api(ctx, "POST", _definitions(ctx), body=_definition_body(a)),
+        ),
+        "update_definition": (
+            ("definition_id",),
+            lambda ctx, a: api(ctx, "PATCH", _definitions(ctx, f"{a['definition_id']}/"), body=_definition_body(a)),
+        ),
+        "delete_definition": (
+            ("definition_id",),
+            lambda ctx, a: _delete(ctx, _definitions(ctx, f"{a['definition_id']}/"), a["definition_id"]),
+        ),
     },
 )
 

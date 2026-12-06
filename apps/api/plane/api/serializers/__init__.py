@@ -69,4 +69,5 @@ from .member import (
 )
 from .sticky import StickySerializer
 from .priority import WorkspacePrioritySerializer
+from .relation_type import IssueRelationTypeSerializer
 from .property import WorkItemPropertyOptionSerializer, WorkItemPropertySerializer
