@@ -26,6 +26,7 @@ import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
 import { HIGHLIGHT_CLASS, getIssueBlockId, isIssueNew } from "../utils";
 import { IssueBlock } from "./block";
+import { SubItemAddRow } from "./sub-item-add-row";
 import type { TRenderQuickActions } from "./list-view-types";
 
 type Props = {
@@ -44,6 +45,7 @@ type Props = {
   canDropOverIssue: boolean;
   isParentIssueBeingDragged?: boolean;
   isLastChild?: boolean;
+  isLastSubItem?: boolean;
   shouldRenderByDefault?: boolean;
   isEpic?: boolean;
 };
@@ -67,6 +69,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
     selectionHelpers,
     shouldRenderByDefault,
     isEpic = false,
+    isLastSubItem = false,
   } = props;
   // states
   const [isExpanded, setExpanded] = useState<boolean>(false);
@@ -130,6 +133,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   if (!issueId || !issuesMap[issueId]?.created_at) return null;
 
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const projectId = issuesMap[issueId]?.project_id;
   return (
     <div className="relative" ref={issueBlockRef} id={getIssueBlockId(issueId, groupId)}>
       <DropIndicator classNames={"absolute top-0 z-[2]"} isVisible={instruction === "DRAG_OVER"} />
@@ -159,12 +163,13 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
           isCurrentBlockDragging={isParentIssueBeingDragged || isCurrentBlockDragging}
           setIsCurrentBlockDragging={setIsCurrentBlockDragging}
           isEpic={isEpic}
+          isLastSubItem={isLastSubItem}
         />
       </RenderIfVisible>
 
       {isExpanded &&
         !isEpic &&
-        subIssues?.map((subIssueId) => (
+        subIssues?.map((subIssueId, index) => (
           <IssueBlockRoot
             key={`${subIssueId}`}
             issueId={subIssueId}
@@ -182,8 +187,17 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
             canDropOverIssue={canDropOverIssue}
             isParentIssueBeingDragged={isParentIssueBeingDragged || isCurrentBlockDragging}
             shouldRenderByDefault={isExpanded}
+            isLastSubItem={index === subIssues.length - 1}
           />
         ))}
+      {isExpanded && !isEpic && canEditProperties(projectId ?? undefined) && projectId && (
+        <SubItemAddRow
+          parentIssueId={issueId}
+          projectId={projectId}
+          displayProperties={displayProperties}
+          spacingLeft={spacingLeft + 12}
+        />
+      )}
       {isLastChild && <DropIndicator classNames={"absolute z-[2]"} isVisible={instruction === "DRAG_BELOW"} />}
     </div>
   );

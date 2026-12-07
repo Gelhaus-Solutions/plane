@@ -5,7 +5,7 @@
 # Django imports
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
-from django.db.models import F, Q, UUIDField, Value, QuerySet, OuterRef, Subquery
+from django.db.models import Count, F, Q, UUIDField, Value, QuerySet, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 
 # Module imports
@@ -141,8 +141,25 @@ def issue_on_results(
         original_list.append(sub_group_by)
 
     required_fields.extend(original_list)
+    # Sub-items in a completed state, for the done/total ring on list rows and board cards (E27)
+    completed_sub_issues_count = Coalesce(
+        Subquery(
+            Issue.issue_objects.filter(parent=OuterRef("id"), state__group="completed")
+            .order_by()
+            .values("parent")
+            .annotate(count=Count("id"))
+            .values("count")
+        ),
+        0,
+    )
     # is_epic marks epics (E11), so a child's parent chip can show the epic icon
-    return list(issues.values(*required_fields, is_epic=Coalesce(F("type__is_epic"), Value(False))))
+    return list(
+        issues.values(
+            *required_fields,
+            is_epic=Coalesce(F("type__is_epic"), Value(False)),
+            completed_sub_issues_count=completed_sub_issues_count,
+        )
+    )
 
 
 def issue_group_values(
