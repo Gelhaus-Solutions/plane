@@ -132,6 +132,7 @@ def test_a_session_token_takes_its_keys_scope_and_follows_its_edits(session_clie
     assert ([str(project_id) for project_id in token.project_ids], token.can_delete) == ([str(alpha.id)], False)
     assert client_for(token).get(items_url(workspace, beta)).status_code == status.HTTP_403_FORBIDDEN
 
+    key.refresh_from_db()
     replacement = bots.rotate_token(key)
     assert [str(project_id) for project_id in replacement.project_ids] == [str(alpha.id)]
     token.refresh_from_db()

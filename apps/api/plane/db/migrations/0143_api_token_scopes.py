@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('db', '0139_merge_upstream_preview'),
+        ('db', '0142_code_link'),
     ]
 
     operations = [
