@@ -27,6 +27,7 @@ from plane.bgtasks.magic_link_code_task import magic_link
 from plane.db.models import APIToken, Profile, ProjectMember, Session, User, WorkspaceMember
 from plane.db.models.user import get_default_onboarding
 from plane.license.models import Instance, InstanceAdmin
+from plane.utils.audit import record
 from plane.utils.url import contains_url
 
 from .base import BaseAPIView
@@ -168,6 +169,12 @@ def _create(request):
             profile.is_onboarded = True
             profile.onboarding_step = dict.fromkeys(get_default_onboarding(), True)
         profile.save()
+        record(
+            "user.created",
+            target=user,
+            target_label=user.email,
+            after={"password_set": password is not None, "skip_onboarding": profile.is_onboarded},
+        )
 
     sent = None
     if send == "reset_link":

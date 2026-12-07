@@ -140,6 +140,12 @@ class WorkSpaceViewSet(BaseViewSet):
                 data["total_members"] = total_members
                 data["role"] = 20
 
+                record(
+                    "workspace.created",
+                    workspace_id=serializer.instance.id,
+                    target=serializer.instance,
+                    target_label=serializer.instance.slug,
+                )
                 workspace_seed.delay(serializer.data["id"])
 
                 return Response(data, status=status.HTTP_201_CREATED)
@@ -160,10 +166,11 @@ class WorkSpaceViewSet(BaseViewSet):
         return super().list(request, *args, **kwargs)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
-    def partial_update(self, request, *args, **kwargs):
+    def update(self, request, *args, **kwargs):
+        # PUT and PATCH (partial_update calls update) end up here
         workspace = self.get_object()
         before = {field: getattr(workspace, field) for field in AUDITED_WORKSPACE_FIELDS}
-        response = super().partial_update(request, *args, **kwargs)
+        response = super().update(request, *args, **kwargs)
         if response.status_code == status.HTTP_200_OK:
             workspace.refresh_from_db()
             changed = [field for field in AUDITED_WORKSPACE_FIELDS if getattr(workspace, field) != before[field]]
