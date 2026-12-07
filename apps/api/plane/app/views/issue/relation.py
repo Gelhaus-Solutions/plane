@@ -26,12 +26,30 @@ from plane.db.models import (
     IssueRelation,
     Issue,
     FileAsset,
+    IssueActivity,
     IssueLink,
     CycleIssue,
 )
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.issue_relation_mapper import get_actual_relation
+from plane.utils.agent_sessions import session_lite
 from plane.utils.host import base_host
+
+# The relation names that read a stored row from its other end
+FROM_THE_OTHER_END = ("blocking", "start_after", "finish_after", "discovered")
+
+
+def filed_by_sessions(issue_ids, user):
+    """The agent session that filed each of these work items, for those in a project of the user."""
+    created = IssueActivity.objects.filter(
+        issue_id__in=issue_ids,
+        verb="created",
+        field__isnull=True,
+        agent_session__isnull=False,
+        project__project_projectmember__member=user,
+        project__project_projectmember__is_active=True,
+    ).select_related("agent_session__bot__user")
+    return {activity.issue_id: session_lite(activity.agent_session) for activity in created}
 
 
 def issue_in_project(issue_id, slug, project_id, *, include_archived=False):
@@ -137,6 +155,14 @@ class IssueRelationViewSet(BaseViewSet):
             "related_issue_id", flat=True
         )
 
+        # discovered-from: one row, from the follow-up to the item it came out of
+        discovered_from_issues = issue_relations.filter(relation_type="discovered_from", issue_id=issue_id).values_list(
+            "related_issue_id", flat=True
+        )
+        discovered_issues = issue_relations.filter(
+            relation_type="discovered_from", related_issue_id=issue_id
+        ).values_list("issue_id", flat=True)
+
         queryset = (
             Issue.issue_objects.filter(workspace__slug=slug)
             .select_related("workspace", "project", "state", "parent")
@@ -210,6 +236,20 @@ class IssueRelationViewSet(BaseViewSet):
             "relation_type",
         ]
 
+        # When each origin was linked
+        linked_at = IssueRelation.objects.filter(
+            issue_id=issue_id, related_issue_id=OuterRef("pk"), relation_type="discovered_from"
+        ).values("created_at")[:1]
+
+        discovered = list(
+            queryset.filter(pk__in=discovered_issues)
+            .annotate(relation_type=Value("discovered", output_field=CharField()))
+            .values(*fields)
+        )
+        sessions = filed_by_sessions([row["id"] for row in discovered], request.user)
+        for row in discovered:
+            row["filed_by_session"] = sessions.get(row["id"])
+
         response_data = {
             "blocking": queryset.filter(pk__in=blocking_issues)
             .annotate(relation_type=Value("blocking", output_field=CharField()))
@@ -241,6 +281,13 @@ class IssueRelationViewSet(BaseViewSet):
             "finish_before": queryset.filter(pk__in=finish_before_issues)
             .annotate(relation_type=Value("finish_before", output_field=CharField()))
             .values(*fields),
+            "discovered_from": queryset.filter(pk__in=discovered_from_issues)
+            .annotate(
+                relation_type=Value("discovered_from", output_field=CharField()),
+                linked_at=Subquery(linked_at),
+            )
+            .values(*fields, "linked_at"),
+            "discovered": discovered,
         }
 
         return Response(response_data, status=status.HTTP_200_OK)
@@ -275,10 +322,8 @@ class IssueRelationViewSet(BaseViewSet):
         issue_relation = IssueRelation.objects.bulk_create(
             [
                 IssueRelation(
-                    issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
-                    related_issue_id=(
-                        issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
-                    ),
+                    issue_id=(issue if relation_type in FROM_THE_OTHER_END else issue_id),
+                    related_issue_id=(issue_id if relation_type in FROM_THE_OTHER_END else issue),
                     relation_type=(get_actual_relation(relation_type)),
                     project_id=project_id,
                     workspace_id=project.workspace_id,
@@ -303,7 +348,7 @@ class IssueRelationViewSet(BaseViewSet):
             origin=base_host(request=request, is_app=True),
         )
 
-        if relation_type in ["blocking", "start_after", "finish_after"]:
+        if relation_type in FROM_THE_OTHER_END:
             return Response(
                 RelatedIssueSerializer(issue_relation, many=True).data,
                 status=status.HTTP_201_CREATED,

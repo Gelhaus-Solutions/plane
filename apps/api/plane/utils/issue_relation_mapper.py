@@ -3,6 +3,11 @@
 # See the LICENSE file for details.
 
 
+# The history entries of a discovered-from link made together with the work item. The web app reads this comment to
+# say "filed this while working on ...".
+FILED_COMMENT = "filed with a discovered_from relation"
+
+
 def get_inverse_relation(relation_type):
     relation_mapping = {
         "start_after": "start_before",

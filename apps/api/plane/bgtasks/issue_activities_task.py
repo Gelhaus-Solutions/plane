@@ -34,7 +34,7 @@ from plane.db.models import (
     WorkspacePriority,
 )
 from plane.utils.exception_logger import log_exception
-from plane.utils.issue_relation_mapper import get_inverse_relation
+from plane.utils.issue_relation_mapper import FILED_COMMENT, get_inverse_relation
 from plane.utils.uuid import is_valid_uuid
 from plane.utils.agent_session_context import acting_as
 
@@ -1395,7 +1395,11 @@ def create_issue_relation_activity(
                     field=requested_data.get("relation_type"),
                     project_id=project_id,
                     workspace_id=workspace_id,
-                    comment=f"added {requested_data.get('relation_type')} relation",
+                    comment=(
+                        FILED_COMMENT
+                        if requested_data.get("filed")
+                        else f"added {requested_data.get('relation_type')} relation"
+                    ),
                     old_identifier=related_issue,
                     epoch=epoch,
                 )
@@ -1411,7 +1415,7 @@ def create_issue_relation_activity(
                     field=inverse_relation,
                     project_id=project_id,
                     workspace_id=workspace_id,
-                    comment=f"added {inverse_relation} relation",
+                    comment=FILED_COMMENT if requested_data.get("filed") else f"added {inverse_relation} relation",
                     old_identifier=issue_id,
                     epoch=epoch,
                 )
@@ -1456,15 +1460,7 @@ def delete_issue_relation_activity(
             verb="deleted",
             old_value=f"{current_issue.project.identifier}-{current_issue.sequence_id}",
             new_value="",
-            field=(
-                "blocking"
-                if requested_data.get("relation_type") == "blocked_by"
-                else (
-                    "blocked_by"
-                    if requested_data.get("relation_type") == "blocking"
-                    else requested_data.get("relation_type")
-                )
-            ),
+            field=get_inverse_relation(requested_data.get("relation_type")),
             project_id=project_id,
             workspace_id=workspace_id,
             comment=f"deleted {requested_data.get('relation_type')} relation",
