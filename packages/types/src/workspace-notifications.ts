@@ -34,6 +34,8 @@ export type TNotificationData = {
     actor: string | undefined;
     field: string | undefined;
     issue_comment: string | undefined;
+    /** The history entry's own comment, which marks a link made together with the work item. */
+    activity_comment?: string;
     verb: "created" | "updated" | "deleted";
     new_value: string | undefined;
     old_value: string | undefined;

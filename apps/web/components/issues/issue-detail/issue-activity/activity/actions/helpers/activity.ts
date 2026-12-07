@@ -6,6 +6,9 @@
 
 import type { TIssueActivity } from "@plane/types";
 
+/** On the history of a discovered-from link made together with the work item (the API's FILED_COMMENT). */
+export const FILED_COMMENT = "filed with a discovered_from relation";
+
 export const getRelationActivityContent = (activity: TIssueActivity | undefined): string | undefined => {
   if (!activity) return;
 
@@ -24,6 +27,12 @@ export const getRelationActivityContent = (activity: TIssueActivity | undefined)
         : `removed this work item as a duplicate of `;
     case "relates_to":
       return activity.old_value === "" ? `marked that this work item relates to ` : `removed the relation from `;
+    case "discovered_from":
+      if (activity.comment === FILED_COMMENT) return `filed this while working on `;
+      return activity.old_value === "" ? `added Discovered from ` : `removed Discovered from `;
+    case "discovered":
+      if (activity.comment === FILED_COMMENT) return `filed `;
+      return activity.old_value === "" ? `added Led to ` : `removed Led to `;
   }
 
   return;

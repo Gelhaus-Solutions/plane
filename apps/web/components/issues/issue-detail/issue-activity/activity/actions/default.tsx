@@ -13,6 +13,7 @@ import { capitalizeFirstLetter } from "@plane/utils";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 // local imports
 import { IssueActivityBlockComponent } from "./";
+import { FILED_COMMENT } from "./helpers/activity";
 
 type TIssueDefaultActivity = { activityId: string; ends: "top" | "bottom" | undefined };
 
@@ -20,12 +21,18 @@ export const IssueDefaultActivity = observer(function IssueDefaultActivity(props
   const { activityId, ends } = props;
   // hooks
   const {
-    activity: { getActivityById },
+    activity: { getActivityById, getActivitiesByIssueId },
   } = useIssueDetail();
 
   const activity = getActivityById(activityId);
 
   if (!activity) return <></>;
+  // a follow-up's "filed this while working on ..." says that it was created
+  const isFiled = getActivitiesByIssueId(activity.issue)?.some((id) => {
+    const other = getActivityById(id);
+    return other?.field === "discovered_from" && other.comment === FILED_COMMENT;
+  });
+  if (activity.verb === "created" && isFiled) return <></>;
   const source = activity.source_data?.source;
 
   return (

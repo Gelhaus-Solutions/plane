@@ -16,6 +16,7 @@ import {
 } from "@plane/utils";
 // components
 import { LiteTextEditor } from "@/components/editor/lite-text";
+import { FILED_COMMENT } from "@/components/issues/issue-detail/issue-activity/activity/actions/helpers/activity";
 import {
   ADDITIONAL_NOTIFICATION_CONTENT_MAP,
   renderAdditionalAction,
@@ -25,6 +26,7 @@ import {
 
 // Types
 export type TNotificationFieldData = {
+  comment?: string;
   field: string | undefined;
   newValue: string | undefined;
   oldValue: string | undefined;
@@ -83,6 +85,29 @@ export const BASE_NOTIFICATION_CONTENT_MAP: TNotificationContentMap = {
     value: null,
     showConnector: true,
   }),
+  // a removal carries its work item in the sentence: the value of a deleted entry is not rendered
+  discovered_from: ({ comment, newValue, oldValue, verb }) => {
+    if (verb === "deleted") return { action: `removed Discovered from ${oldValue}.`, showConnector: false };
+    return {
+      action: comment === FILED_COMMENT ? "filed this while working on" : "added Discovered from",
+      value: newValue,
+      showConnector: false,
+    };
+  },
+  discovered: ({ comment, newValue, oldValue, verb }) => {
+    if (verb === "deleted") return { action: `removed Led to ${oldValue}.`, showConnector: false };
+    if (comment === FILED_COMMENT)
+      return {
+        action: "filed",
+        value: (
+          <>
+            {newValue} <span className="font-regular text-tertiary">while working on this</span>
+          </>
+        ),
+        showConnector: false,
+      };
+    return { action: "added Led to", value: newValue, showConnector: false };
+  },
   comment: ({ newValue }, renderCommentBox?: boolean) => ({
     action: "commented",
     value: renderCommentBox ? null : sanitizeCommentForNotification(newValue),
@@ -170,6 +195,7 @@ export function NotificationContent({
   const verb = data?.issue_activity.verb;
 
   const fieldData: TNotificationFieldData = {
+    comment: data?.issue_activity.activity_comment,
     field: notificationField,
     newValue,
     oldValue,
