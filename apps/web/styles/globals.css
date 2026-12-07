@@ -23,14 +23,6 @@
   --editor-colors-purple-background: #e3d8fd;
 }
 
-.shadow-custom {
-  box-shadow: 2px 2px 8px 2px rgba(234, 231, 250, 0.3); /* Convert #EAE7FA4D to rgba */
-}
-/* backdrop filter */
-.backdrop-blur-custom {
-  @apply backdrop-filter blur-[9px];
-}
-
 .epr-search-container > input {
   @apply bg-surface-2! text-primary!;
   border: none !important;
@@ -55,17 +47,6 @@
 
 .animate-fade-out {
   animation: fadeOut 500ms ease-in 100ms forwards;
-}
-
-@keyframes highlight {
-  0% {
-    background-color: var(--background-color-layer-2);
-    border-radius: 4px;
-  }
-  100% {
-    background-color: transparent;
-    border-radius: 4px;
-  }
 }
 
 /* Progress Bar Styles */
