@@ -207,7 +207,9 @@
       "finish_before": "Заканчивается до",
       "finish_after": "Заканчивается после",
       "implements": "Реализует",
-      "implemented_by": "Реализовано"
+      "implemented_by": "Реализовано",
+      "discovered_from": "Обнаружено при работе над",
+      "discovered": "Привело к"
     },
     "copy_link": "Копировать ссылку на рабочий элемент",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Название эпика",
       "required": "Название эпика обязательно"
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Обнаружено при работе над этим",
+    "filed_by": "создано",
+    "show_more_count": "Показать ещё {count}",
+    "relation_not_added": "{count, plural, one {Не удалось добавить: {identifiers}.} few {Не удалось добавить: {identifiers}.} many {Не удалось добавить: {identifiers}.} other {Не удалось добавить: {identifiers}.}}"
   }
 }

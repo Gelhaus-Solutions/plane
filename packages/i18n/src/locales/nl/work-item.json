@@ -207,7 +207,9 @@
       "finish_before": "Eindigt voor",
       "finish_after": "Eindigt na",
       "implements": "Implementeert",
-      "implemented_by": "Geïmplementeerd door"
+      "implemented_by": "Geïmplementeerd door",
+      "discovered_from": "Ontdekt bij",
+      "discovered": "Leidde tot"
     },
     "copy_link": "Koppeling naar werkitem kopiëren",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Epic-titel",
       "required": "Epic-titel is verplicht."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Ontdekt tijdens het werk hieraan",
+    "filed_by": "aangemaakt door",
+    "show_more_count": "Nog {count} tonen",
+    "relation_not_added": "{count, plural, one {{identifiers} is niet toegevoegd.} other {{identifiers} zijn niet toegevoegd.}}"
   }
 }

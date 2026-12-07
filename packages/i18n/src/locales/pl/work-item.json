@@ -207,7 +207,9 @@
       "finish_before": "Kończy przed",
       "finish_after": "Kończy po",
       "implements": "Implementuje",
-      "implemented_by": "Implementowane przez"
+      "implemented_by": "Implementowane przez",
+      "discovered_from": "Odkryte przy",
+      "discovered": "Doprowadziło do"
     },
     "copy_link": "Kopiuj link do elementu pracy",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Tytuł epiku",
       "required": "Tytuł epiku jest wymagany."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Odkryte podczas pracy nad tym",
+    "filed_by": "zgłoszone przez",
+    "show_more_count": "Pokaż więcej ({count})",
+    "relation_not_added": "{count, plural, one {Nie dodano {identifiers}.} few {Nie dodano {identifiers}.} many {Nie dodano {identifiers}.} other {Nie dodano {identifiers}.}}"
   }
 }

@@ -207,7 +207,9 @@
       "finish_before": "Termina antes",
       "finish_after": "Termina depois",
       "implements": "Implementa",
-      "implemented_by": "Implementado por"
+      "implemented_by": "Implementado por",
+      "discovered_from": "Descoberto em",
+      "discovered": "Levou a"
     },
     "copy_link": "Copiar link do item de trabalho",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Título do Épico",
       "required": "O título do épico é obrigatório."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Descoberto ao trabalhar neste item",
+    "filed_by": "criado por",
+    "show_more_count": "Mostrar mais {count}",
+    "relation_not_added": "{count, plural, one {{identifiers} não foi adicionado.} many {{identifiers} não foram adicionados.} other {{identifiers} não foram adicionados.}}"
   }
 }

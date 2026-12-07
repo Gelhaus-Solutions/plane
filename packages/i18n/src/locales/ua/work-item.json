@@ -207,7 +207,9 @@
       "finish_before": "Фінішує Перед",
       "finish_after": "Фінішує Після",
       "implements": "Реалізує",
-      "implemented_by": "Реалізовано"
+      "implemented_by": "Реалізовано",
+      "discovered_from": "Виявлено під час роботи над",
+      "discovered": "Призвело до"
     },
     "copy_link": "Скопіювати посилання на робочу одиницю",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Назва епіку",
       "required": "Назва епіку є обов'язковою."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Виявлено під час роботи над цим",
+    "filed_by": "створено",
+    "show_more_count": "Показати ще {count}",
+    "relation_not_added": "{count, plural, one {Не вдалося додати: {identifiers}.} few {Не вдалося додати: {identifiers}.} many {Не вдалося додати: {identifiers}.} other {Не вдалося додати: {identifiers}.}}"
   }
 }

@@ -207,7 +207,9 @@
       "finish_before": "Finishes Before",
       "finish_after": "Finishes After",
       "implements": "Implements",
-      "implemented_by": "Implemented By"
+      "implemented_by": "Implemented By",
+      "discovered_from": "Discovered from",
+      "discovered": "Led to"
     },
     "copy_link": "Copy work item link",
     "delete": {
@@ -501,7 +503,11 @@
     "latest": "Latest",
     "all_activity": "All activity",
     "mention": "Mention",
-    "show_sub_items": "Show sub-items"
+    "show_sub_items": "Show sub-items",
+    "discovered_while_working": "Discovered while working on this",
+    "filed_by": "filed by",
+    "show_more_count": "Show {count} more",
+    "relation_not_added": "{count, plural, one {{identifiers} was not added.} other {{identifiers} were not added.}}"
   },
   "work_items_list": {
     "id": "ID",

@@ -207,7 +207,9 @@
       "finish_before": "Finishes Before",
       "finish_after": "Finishes After",
       "implements": "Implements",
-      "implemented_by": "Implemented By"
+      "implemented_by": "Implemented By",
+      "discovered_from": "აღმოჩენილია აქედან",
+      "discovered": "გამოიწვია"
     },
     "copy_link": "სამუშაო ელემენტის ბმულის კოპირება",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "ეპიკის სათაური",
       "required": "ეპიკის სათაური სავალდებულოა."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "აღმოჩენილია ამაზე მუშაობისას",
+    "filed_by": "შექმნა",
+    "show_more_count": "კიდევ {count}-ის ჩვენება",
+    "relation_not_added": "{count, plural, one {{identifiers} ვერ დაემატა.} other {{identifiers} ვერ დაემატა.}}"
   }
 }

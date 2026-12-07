@@ -207,7 +207,9 @@
       "finish_before": "Termină înainte",
       "finish_after": "Termină după",
       "implements": "Implementează",
-      "implemented_by": "Implementat de"
+      "implemented_by": "Implementat de",
+      "discovered_from": "Descoperit din",
+      "discovered": "A dus la"
     },
     "copy_link": "Copiază link-ul activității",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Titlu sarcină majoră",
       "required": "Titlul sarcinii majore este obligatoriu."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Descoperit în timpul lucrului la acesta",
+    "filed_by": "creat de",
+    "show_more_count": "Afișează încă {count}",
+    "relation_not_added": "{count, plural, one {{identifiers} nu a fost adăugat.} few {{identifiers} nu au fost adăugate.} other {{identifiers} nu au fost adăugate.}}"
   }
 }

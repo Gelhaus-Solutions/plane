@@ -207,7 +207,9 @@
       "finish_before": "结束于之前",
       "finish_after": "结束于之后",
       "implements": "实现",
-      "implemented_by": "实现者"
+      "implemented_by": "实现者",
+      "discovered_from": "发现于",
+      "discovered": "引出"
     },
     "copy_link": "复制工作项链接",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "史诗标题",
       "required": "史诗标题为必填项"
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "处理此项时发现",
+    "filed_by": "提交者",
+    "show_more_count": "再显示 {count} 项",
+    "relation_not_added": "{count, plural, other {未能添加 {identifiers}。}}"
   }
 }

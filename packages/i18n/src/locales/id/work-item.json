@@ -207,7 +207,9 @@
       "finish_before": "Selesai Sebelum",
       "finish_after": "Selesai Setelah",
       "implements": "Menerapkan",
-      "implemented_by": "Diterapkan oleh"
+      "implemented_by": "Diterapkan oleh",
+      "discovered_from": "Ditemukan dari",
+      "discovered": "Menghasilkan"
     },
     "copy_link": "Salin tautan item kerja",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Judul Epik",
       "required": "Judul epik wajib diisi."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Ditemukan saat mengerjakan ini",
+    "filed_by": "dibuat oleh",
+    "show_more_count": "Tampilkan {count} lagi",
+    "relation_not_added": "{count, plural, other {{identifiers} tidak ditambahkan.}}"
   }
 }
