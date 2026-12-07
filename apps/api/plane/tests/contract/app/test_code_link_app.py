@@ -668,6 +668,26 @@ class TestDrift:
         assert data["day"] == str(digest.day) and [entry["key"] for entry in data["stale"]] == ["PLN-1"]
 
     @pytest.mark.django_db
+    def test_a_reader_gets_only_the_projects_they_see_in_full(
+        self, session_client, create_user, workspace, item, installation
+    ):
+        self.age(item, 5)
+        code_link.link(item, "commit", REPO, "c" * 40, on_default_branch=True, when=timezone.now() - timedelta(days=4))
+        build_code_link_digests()
+        url = f"/api/workspaces/{workspace.slug}/github-app/drift/"
+
+        def listed():
+            data = session_client.get(url).json()
+            return [entry["key"] for entry in data["stale"] + data["merged_open"]]
+
+        assert listed() == ["PLN-1", "PLN-1"]
+        membership = ProjectMember.objects.filter(project=item.project, member=create_user)
+        membership.update(role=5)
+        assert listed() == []
+        membership.update(role=15, is_active=False)
+        assert listed() == []
+
+    @pytest.mark.django_db
     def test_a_workspace_without_the_app_gets_no_digest(self, workspace, item):
         build_code_link_digests()
         assert not CodeLinkDigest.objects.exists()

@@ -27,6 +27,7 @@ from plane.db.models import (
     Workspace,
 )
 from plane.utils import audit, code_link, github_app
+from plane.utils.agent_board import visible_project_ids
 from plane.utils.github_app import GithubAppError
 
 from .base import BaseAPIView
@@ -184,7 +185,18 @@ class CodeLinkDriftEndpoint(BaseAPIView):
         digest = CodeLinkDigest.objects.filter(workspace__slug=slug).order_by("-day").first()
         if digest is None:
             return Response({"day": None, "stale": [], "merged_open": []})
-        return Response({"day": digest.day, "stale": digest.stale, "merged_open": digest.merged_open})
+        # Stored once per workspace; each reader gets the projects they see in full
+        seen = {
+            str(pk)
+            for pk in Issue.issue_objects.filter(
+                pk__in=[entry["id"] for entry in digest.stale + digest.merged_open],
+                project_id__in=visible_project_ids(request.user, slug),
+            ).values_list("pk", flat=True)
+        }
+        stale, merged_open = (
+            [entry for entry in entries if entry["id"] in seen] for entries in (digest.stale, digest.merged_open)
+        )
+        return Response({"day": digest.day, "stale": stale, "merged_open": merged_open})
 
 
 class IssueCodeLinkEndpoint(BaseAPIView):
