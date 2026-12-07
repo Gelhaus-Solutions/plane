@@ -9,7 +9,6 @@ import { observer } from "mobx-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useParams } from "react-router";
-import type { LucideIcon } from "lucide-react";
 import useSWR from "swr";
 import {
   ArrowNarrowLeftOutline,
@@ -22,6 +21,7 @@ import {
   SubscribeOutline,
   UserOutline,
 } from "@makeplane/propel/icons";
+import type { IconGlyph } from "@makeplane/propel/components/icon";
 // plane imports
 import {
   EUserPermissionsLevel,
@@ -54,7 +54,7 @@ import { useAppRouter } from "@/hooks/use-app-router";
 import { PROJECT_SETTINGS_ICONS } from "../project/sidebar/item-icon";
 import { WORKSPACE_SETTINGS_ICONS } from "../workspace/sidebar/item-icon";
 
-type TIcon = LucideIcon | React.FC<ISvgIcons>;
+type TIcon = IconGlyph | React.FC<ISvgIcons>;
 
 type TNavEntry = {
   key: string;

@@ -7,6 +7,7 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import useSWR, { mutate } from "swr";
+import type { SWRResponse } from "swr";
 // services
 import { DashboardsService } from "@/services/dashboards.service";
 // local imports
@@ -103,7 +104,11 @@ export function useDashboardScope(dashboard: TDashboard | undefined, projectId?:
 export const countsProject = (dashboard: Pick<TDashboard, "project_ids">, projectId: string) =>
   !dashboard.project_ids.length || dashboard.project_ids.includes(projectId);
 
-export function useDashboardData(workspaceSlug: string, dashboard: TDashboard | undefined, scope: TDashboardScope) {
+export function useDashboardData(
+  workspaceSlug: string,
+  dashboard: TDashboard | undefined,
+  scope: TDashboardScope
+): SWRResponse<TDashboardData> {
   // the widgets' place and size do not change their numbers, everything else does
   const widgets = dashboard?.widgets.map((w) => `${w.id}:${w.chart}:${w.pql}:${JSON.stringify(w.config)}`).join("|");
   const saved = dashboard ? `${dashboard.period}:${dashboard.project_ids.join(",")}:${dashboard.pql}` : "";
