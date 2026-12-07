@@ -26,6 +26,8 @@ import {
   ModuleOutline,
   PriorityMedium,
   RelatesToOutline,
+  RightArrowOutline,
+  TrendUpOutline,
   WorkItemsOutline,
 } from "@makeplane/propel/icons";
 import { BlockedIcon, BlockerIcon } from "@plane/blocks/icons";
@@ -33,6 +35,7 @@ import { Tooltip } from "@makeplane/propel/components/tooltip";
 import type { IIssueActivity } from "@plane/types";
 import { renderFormattedDate, generateWorkItemLink, capitalizeFirstLetter } from "@plane/utils";
 // helpers
+import { FILED_COMMENT } from "@/components/issues/issue-detail/issue-activity/activity/actions/helpers/activity";
 import { useLabel } from "@/hooks/store/use-label";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
@@ -651,6 +654,63 @@ const activityDetails: {
         );
     },
     icon: <DuplicateOfOutline width={12} height={12} className="text-secondary" />,
+  },
+  discovered_from: {
+    message: (activity, showIssue) => {
+      const item = showIssue ? <IssueLink activity={activity} /> : "this";
+      const other = (
+        <span className="font-medium whitespace-nowrap text-primary">
+          {activity.old_value === "" ? activity.new_value : activity.old_value}
+        </span>
+      );
+      if (activity.comment === FILED_COMMENT)
+        return (
+          <>
+            filed {item} while working on {other}.
+          </>
+        );
+      return (
+        <>
+          {activity.old_value === "" ? "added" : "removed"} Discovered from {other}
+          {showIssue && (
+            <>
+              {activity.old_value === "" ? " to " : " from "}
+              <IssueLink activity={activity} />
+            </>
+          )}
+          .
+        </>
+      );
+    },
+    icon: <TrendUpOutline width={12} height={12} className="text-secondary" aria-hidden="true" />,
+  },
+  discovered: {
+    message: (activity, showIssue) => {
+      const other = (
+        <span className="font-medium whitespace-nowrap text-primary">
+          {activity.old_value === "" ? activity.new_value : activity.old_value}
+        </span>
+      );
+      if (activity.comment === FILED_COMMENT)
+        return (
+          <>
+            filed {other} while working on {showIssue ? <IssueLink activity={activity} /> : "this"}.
+          </>
+        );
+      return (
+        <>
+          {activity.old_value === "" ? "added" : "removed"} Led to {other}
+          {showIssue && (
+            <>
+              {activity.old_value === "" ? " to " : " from "}
+              <IssueLink activity={activity} />
+            </>
+          )}
+          .
+        </>
+      );
+    },
+    icon: <RightArrowOutline width={12} height={12} className="text-secondary" aria-hidden="true" />,
   },
   state: {
     message: (activity, showIssue) => (

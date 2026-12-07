@@ -207,7 +207,9 @@
       "finish_before": "Завършва преди",
       "finish_after": "Завършва след",
       "implements": "Реализира",
-      "implemented_by": "Реализиран от"
+      "implemented_by": "Реализиран от",
+      "discovered_from": "Открит при",
+      "discovered": "Доведе до"
     },
     "copy_link": "Копирай връзката към работния елемент",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Заглавие на епика",
       "required": "Заглавието на епика е задължително."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Открити при работата по това",
+    "filed_by": "заведен от",
+    "show_more_count": "Покажи още {count}",
+    "relation_not_added": "{count, plural, one {{identifiers} не беше добавен.} other {{identifiers} не бяха добавени.}}"
   }
 }

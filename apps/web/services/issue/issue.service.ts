@@ -175,7 +175,7 @@ export class IssueService extends APIService {
     issueId: string,
     data: {
       related_list: Array<{
-        relation_type: "duplicate" | "relates_to" | "blocked_by";
+        relation_type: "duplicate" | "relates_to" | "blocked_by" | "discovered_from" | "discovered";
         related_issue: string;
       }>;
       relation?: "blocking" | null;

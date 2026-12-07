@@ -6,8 +6,15 @@
 
 import React from "react";
 import { observer } from "mobx-react";
-import { setToast } from "@plane/blocks/toast";
-import type { ISearchIssueResponse, TIssue, TIssueServiceType, TWorkItemWidgets } from "@plane/types";
+import { dismissToast, setToast } from "@plane/blocks/toast";
+import { useTranslation } from "@plane/i18n";
+import type {
+  ISearchIssueResponse,
+  TIssue,
+  TIssueRelationTypes,
+  TIssueServiceType,
+  TWorkItemWidgets,
+} from "@plane/types";
 // components
 import { ExistingIssuesListModal } from "@/components/core/modals/existing-issues-list-modal";
 // hooks
@@ -29,6 +36,8 @@ type Props = {
 
 export const IssueDetailWidgetModals = observer(function IssueDetailWidgetModals(props: Props) {
   const { workspaceSlug, projectId, issueId, issueServiceType, hideWidgets } = props;
+  // plane hooks
+  const { t } = useTranslation();
   // store hooks
   const {
     isIssueLinkModalOpen,
@@ -106,6 +115,36 @@ export const IssueDetailWidgetModals = observer(function IssueDetailWidgetModals
     setLastWidgetAction("relations");
   };
 
+  const addRelation = async (relationType: TIssueRelationTypes, data: ISearchIssueResponse[]) => {
+    try {
+      await createRelation(
+        workspaceSlug,
+        projectId,
+        issueId,
+        relationType,
+        data.map((i) => i.id)
+      );
+    } catch (error) {
+      console.error(error);
+      const toastId = setToast({
+        type: "error",
+        title: t("work_item_detail.relation_not_added", {
+          count: data.length,
+          identifiers: data.map((i) => `${i.project__identifier}-${i.sequence_id}`).join(", "),
+        }),
+        actionItems: [
+          {
+            label: t("common.retry"),
+            onClick: () => {
+              dismissToast(toastId);
+              void addRelation(relationType, data);
+            },
+          },
+        ],
+      });
+    }
+  };
+
   const handleExistingIssueModalOnSubmit = async (data: ISearchIssueResponse[]) => {
     if (!relationKey) return;
     if (data.length === 0) {
@@ -117,13 +156,7 @@ export const IssueDetailWidgetModals = observer(function IssueDetailWidgetModals
       return;
     }
 
-    await createRelation(
-      workspaceSlug,
-      projectId,
-      issueId,
-      relationKey,
-      data.map((i) => i.id)
-    );
+    await addRelation(relationKey, data);
 
     toggleRelationModal(null, null);
   };

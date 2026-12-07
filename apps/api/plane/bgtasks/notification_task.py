@@ -388,6 +388,7 @@ def notifications(
                                     "actor": str(issue_activity.get("actor_id")),
                                     "new_value": str(issue_activity.get("new_value")),
                                     "old_value": str(issue_activity.get("old_value")),
+                                    "activity_comment": str(issue_activity.get("comment") or ""),
                                     "issue_comment": str(
                                         issue_comment.comment_stripped if issue_comment is not None else ""
                                     ),
@@ -431,6 +432,7 @@ def notifications(
                                         "actor": str(issue_activity.get("actor_id")),
                                         "new_value": str(issue_activity.get("new_value")),
                                         "old_value": str(issue_activity.get("old_value")),
+                                        "activity_comment": str(issue_activity.get("comment") or ""),
                                         "issue_comment": str(
                                             issue_comment.comment_stripped if issue_comment is not None else ""
                                         ),

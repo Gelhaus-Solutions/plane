@@ -50,7 +50,9 @@ def link(request, issue, origin):
     )
     issue_activity.delay(
         type="issue_relation.activity.created",
-        requested_data=json.dumps({"relation_type": RELATION, "issues": [str(origin.id)]}, cls=DjangoJSONEncoder),
+        requested_data=json.dumps(
+            {"relation_type": RELATION, "issues": [str(origin.id)], "filed": True}, cls=DjangoJSONEncoder
+        ),
         actor_id=str(request.user.id),
         issue_id=str(issue.id),
         project_id=str(issue.project_id),

@@ -207,7 +207,9 @@
       "finish_before": "Finishes Bifor",
       "finish_after": "Finishes Aftır",
       "implements": "Implemente",
-      "implemented_by": "Implemente edilen"
+      "implemented_by": "Implemente edilen",
+      "discovered_from": "Şurada keşfedildi",
+      "discovered": "Şuna yol açtı"
     },
     "copy_link": "İş öğesi bağlantısını kopyala",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Epik Başlığı",
       "required": "Epik başlığı gereklidir."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Bunun üzerinde çalışırken keşfedildi",
+    "filed_by": "oluşturan",
+    "show_more_count": "{count} tane daha göster",
+    "relation_not_added": "{count, plural, one {{identifiers} eklenemedi.} other {{identifiers} eklenemedi.}}"
   }
 }

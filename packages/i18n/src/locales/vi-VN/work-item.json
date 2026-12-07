@@ -207,7 +207,9 @@
       "finish_before": "Kết thúc Trước",
       "finish_after": "Kết thúc Sau",
       "implements": "Thực hiện",
-      "implemented_by": "Được thực hiện bởi"
+      "implemented_by": "Được thực hiện bởi",
+      "discovered_from": "Phát hiện từ",
+      "discovered": "Dẫn đến"
     },
     "copy_link": "Sao chép liên kết mục công việc",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Tiêu đề sử thi",
       "required": "Tiêu đề sử thi là bắt buộc"
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Phát hiện khi làm mục này",
+    "filed_by": "tạo bởi",
+    "show_more_count": "Hiện thêm {count}",
+    "relation_not_added": "{count, plural, other {Chưa thêm được {identifiers}.}}"
   }
 }

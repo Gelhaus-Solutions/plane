@@ -8,7 +8,14 @@ import { uniq, get, set } from "lodash-es";
 import { action, computed, makeObservable, observable, runInAction } from "mobx";
 import { computedFn } from "mobx-utils";
 // plane imports
-import type { TIssueRelationIdMap, TIssueRelationMap, TIssueRelation, TIssue, TIssueRelationTypes } from "@plane/types";
+import type {
+  TAgentSessionLite,
+  TIssueRelationIdMap,
+  TIssueRelationMap,
+  TIssueRelation,
+  TIssue,
+  TIssueRelationTypes,
+} from "@plane/types";
 // components
 import type { TRelationObject } from "@/components/issues/issue-detail-widgets/relations";
 import { REVERSE_RELATIONS } from "@plane/constants";
@@ -39,6 +46,8 @@ export interface IIssueRelationStoreActions {
 export interface IIssueRelationStore extends IIssueRelationStoreActions {
   // observables
   relationMap: TIssueRelationMap; // Record defines relationType as key and reactions as value
+  linkedAtMap: Record<string, Record<string, string>>; // work item -> origin -> when it was linked
+  filedBySessionMap: Record<string, TAgentSessionLite>; // follow-up -> the agent session that filed it
   // computed
   issueRelations: TIssueRelationIdMap | undefined;
   // helper methods
@@ -55,6 +64,8 @@ export interface IIssueRelationStore extends IIssueRelationStoreActions {
 export class IssueRelationStore implements IIssueRelationStore {
   // observables
   relationMap: TIssueRelationMap = {};
+  linkedAtMap: Record<string, Record<string, string>> = {};
+  filedBySessionMap: Record<string, TAgentSessionLite> = {};
   // root store
   rootIssueDetailStore: IIssueDetail;
   // services
@@ -64,6 +75,8 @@ export class IssueRelationStore implements IIssueRelationStore {
     makeObservable(this, {
       // observables
       relationMap: observable,
+      linkedAtMap: observable,
+      filedBySessionMap: observable,
       // computed
       issueRelations: computed,
       // actions
@@ -100,7 +113,10 @@ export class IssueRelationStore implements IIssueRelationStore {
         (relationKey) => !!ISSUE_RELATION_OPTIONS[relationKey]
       );
 
-      return issueRelationKeys.reduce((acc, curr) => acc + (issueRelations?.[curr]?.length ?? 0), 0);
+      // the origins have their own line under the description
+      return issueRelationKeys
+        .filter((relationKey) => relationKey !== "discovered_from")
+        .reduce((acc, curr) => acc + (issueRelations?.[curr]?.length ?? 0), 0);
     }
   );
 
@@ -117,7 +133,12 @@ export class IssueRelationStore implements IIssueRelationStore {
       Object.keys(response).forEach((key) => {
         const relation_key = key as TIssueRelationTypes;
         const relation_issues = response[relation_key];
-        const issues = relation_issues.flat().map((issue) => issue);
+        // what belongs to the relation stays here, not on the work item
+        const issues = relation_issues.flat().map(({ linked_at, filed_by_session, ...issue }) => {
+          if (linked_at) set(this.linkedAtMap, [issueId, issue.id], linked_at);
+          if (filed_by_session) set(this.filedBySessionMap, [issue.id], filed_by_session);
+          return issue;
+        });
         if (issues && issues.length > 0) this.rootIssueDetailStore.rootIssueStore.issues.addIssue(issues);
         set(
           this.relationMap,
@@ -161,6 +182,10 @@ export class IssueRelationStore implements IIssueRelationStore {
         });
         set(this.relationMap, [issueId, relationType], uniq(issuesOfRelation));
       });
+
+    // when it was linked and who filed it come with the list only
+    if (relationType === "discovered_from" || relationType === "discovered")
+      this.fetchRelations(workspaceSlug, projectId, issueId).catch((error) => console.error(error));
 
     // fetching activity
     this.rootIssueDetailStore.activity.fetchActivities(workspaceSlug, projectId, issueId);
@@ -249,9 +274,9 @@ export class IssueRelationStore implements IIssueRelationStore {
       // While removing one relation, reverse of the relation should also be removed
       const reverseRelatedType = REVERSE_RELATIONS[relationType];
       const relatedIndex = this.relationMap[related_issue]?.[reverseRelatedType]?.findIndex(
-        (_issueId) => _issueId === related_issue
+        (_issueId) => _issueId === issueId
       );
-      if (relationIndex >= 0)
+      if (relatedIndex >= 0)
         runInAction(() => {
           this.relationMap[related_issue]?.[reverseRelatedType]?.splice(relatedIndex, 1);
         });

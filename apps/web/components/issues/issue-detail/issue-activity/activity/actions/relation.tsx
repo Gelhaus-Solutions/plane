@@ -13,7 +13,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useTimeLineRelationOptions } from "@/components/relations";
 // local helpers
 import { IssueActivityBlockComponent } from "./";
-import { getRelationActivityContent } from "./helpers/activity";
+import { FILED_COMMENT, getRelationActivityContent } from "./helpers/activity";
 
 type TIssueRelationActivity = { activityId: string; ends: "top" | "bottom" | undefined };
 
@@ -36,11 +36,10 @@ export const IssueRelationActivity = observer(function IssueRelationActivity(pro
       ends={ends}
     >
       {activityContent}
-      {activity.old_value === "" ? (
-        <span className="font-medium text-primary">{activity.new_value}.</span>
-      ) : (
-        <span className="font-medium text-primary">{activity.old_value}.</span>
-      )}
+      <span className="font-medium text-primary">
+        {activity.old_value === "" ? activity.new_value : activity.old_value}
+      </span>
+      {activity.field === "discovered" && activity.comment === FILED_COMMENT ? " while working on this." : "."}
     </IssueActivityBlockComponent>
   );
 });

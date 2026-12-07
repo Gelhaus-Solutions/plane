@@ -207,7 +207,9 @@
       "finish_before": "Endet Vor",
       "finish_after": "Endet Nach",
       "implements": "Implementiert",
-      "implemented_by": "Implementiert von"
+      "implemented_by": "Implementiert von",
+      "discovered_from": "Entdeckt bei",
+      "discovered": "Führte zu"
     },
     "copy_link": "Link zum Arbeitselement kopieren",
     "delete": {
@@ -501,7 +503,11 @@
     "latest": "Neueste",
     "all_activity": "Alle Aktivitäten",
     "mention": "Erwähnen",
-    "show_sub_items": "Unterelemente anzeigen"
+    "show_sub_items": "Unterelemente anzeigen",
+    "discovered_while_working": "Bei der Arbeit daran entdeckt",
+    "filed_by": "erfasst von",
+    "show_more_count": "{count} weitere anzeigen",
+    "relation_not_added": "{count, plural, one {{identifiers} wurde nicht hinzugefügt.} other {{identifiers} wurden nicht hinzugefügt.}}"
   },
   "work_items_list": {
     "id": "ID",

@@ -207,7 +207,9 @@
       "finish_before": "Finisce prima",
       "finish_after": "Finisce dopo",
       "implements": "Implementa",
-      "implemented_by": "Implementato da"
+      "implemented_by": "Implementato da",
+      "discovered_from": "Scoperto da",
+      "discovered": "Ha portato a"
     },
     "copy_link": "Copia link dell'elemento di lavoro",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Titolo Epic",
       "required": "Il titolo dell'Epic è obbligatorio."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Scoperto lavorando a questo",
+    "filed_by": "creato da",
+    "show_more_count": "Mostra altri {count}",
+    "relation_not_added": "{count, plural, one {{identifiers} non è stato aggiunto.} many {{identifiers} non sono stati aggiunti.} other {{identifiers} non sono stati aggiunti.}}"
   }
 }

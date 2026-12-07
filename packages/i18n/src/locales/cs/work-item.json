@@ -207,7 +207,9 @@
       "finish_before": "Končí před",
       "finish_after": "Končí po",
       "implements": "Implementuje",
-      "implemented_by": "Implementováno"
+      "implemented_by": "Implementováno",
+      "discovered_from": "Objeveno při",
+      "discovered": "Vedlo k"
     },
     "copy_link": "Kopírovat odkaz na pracovní položku",
     "delete": {
@@ -437,5 +439,11 @@
       "label": "Název epiku",
       "required": "Název epiku je povinný."
     }
+  },
+  "work_item_detail": {
+    "discovered_while_working": "Objeveno při práci na tomto",
+    "filed_by": "založil",
+    "show_more_count": "Zobrazit další ({count})",
+    "relation_not_added": "{count, plural, one {{identifiers} se nepodařilo přidat.} few {{identifiers} se nepodařilo přidat.} many {{identifiers} se nepodařilo přidat.} other {{identifiers} se nepodařilo přidat.}}"
   }
 }
