@@ -23,6 +23,7 @@ export type TIssueGroupByOptions =
   | "module"
   | "target_date"
   | "team_project"
+  | "epic"
   | null;
 
 export type TIssueOrderByOptions =
@@ -64,6 +65,7 @@ export type TIssueParams =
   | "priority"
   | "state_group"
   | "state_group_id"
+  | "epic"
   | "state"
   | "assignees"
   | "mentions"

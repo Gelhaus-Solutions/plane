@@ -15,6 +15,7 @@ import {
   CalendarOutline,
   CyclesOutline,
   DueDateOutline,
+  EpicOutline,
   EstimateOutline,
   LabelsOutline,
   LinkOutline,
@@ -153,6 +154,7 @@ export const getGroupByColumns = ({
     assignees: getAssigneeColumns,
     created_by: getCreatedByColumns,
     team_project: getTeamProjectColumns,
+    epic: getEpicColumns,
   };
 
   // Get and return the columns for the specified group by option
@@ -241,10 +243,10 @@ const getModuleColumns = (): IGroupByColumn[] | undefined => {
 
 const getStateColumns = ({ projectId }: TGetColumns): IGroupByColumn[] | undefined => {
   const { getProjectStates, projectStates } = store.state;
-  const _states = projectId ? getProjectStates(projectId) : projectStates;
-  if (!_states) return;
+  const states = projectId ? getProjectStates(projectId) : projectStates;
+  if (!states) return;
   // map project states to group by columns
-  return _states.map((state) => ({
+  return states.map((state) => ({
     id: state.id,
     name: state.name,
     icon: (
@@ -363,6 +365,23 @@ const getCreatedByColumns = (): IGroupByColumn[] | undefined => {
       payload: {},
     };
   });
+};
+
+/** The project's epics (E11) as groups, then the items under none; the epics load with the grouping. */
+const getEpicColumns = ({ projectId }: TGetColumns): IGroupByColumn[] | undefined => {
+  const id = projectId ?? store.router.projectId;
+  if (!id) return;
+  const epics = store.epic.getProjectEpics(id);
+  if (!epics) return;
+  return [
+    ...epics.map((epic) => ({
+      id: epic.id,
+      name: epic.name,
+      icon: <EpicOutline className="size-3" />,
+      payload: { parent_id: epic.id },
+    })),
+    { id: "None", name: "None", icon: undefined, payload: {} },
+  ];
 };
 
 export const getDisplayPropertiesCount = (
@@ -825,9 +844,9 @@ export const getScopeMemberIds = ({ isWorkspaceLevel, projectId }: TGetColumns):
 
   if (projectId || (projectMemberIds && projectMemberIds.length > 0)) {
     const { getProjectMemberIds } = store.memberRoot.project;
-    const _projectMemberIds = projectId ? getProjectMemberIds(projectId, false) : projectMemberIds;
+    const scopeMemberIds = projectId ? getProjectMemberIds(projectId, false) : projectMemberIds;
     return {
-      memberIds: _projectMemberIds ?? [],
+      memberIds: scopeMemberIds ?? [],
       includeNone: true,
     };
   }

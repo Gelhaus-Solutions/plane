@@ -157,6 +157,30 @@ def filter_parent(params, issue_filter, method, prefix=""):
     return issue_filter
 
 
+def filter_epic(params, issue_filter, method, prefix=""):
+    """Items under the epics named, or under none for "None" (E11): a group's next page when grouped by epic."""
+    from django.db.models import Q
+
+    from plane.db.models import Issue
+
+    values = params.get("epic") or []
+    if isinstance(values, str):
+        values = values.split(",")
+    values = [value for value in values if value not in ("", "null")]
+    epics = filter_valid_uuids([value for value in values if value != "None"])
+    if "None" not in values:
+        if epics:
+            issue_filter[f"{prefix}parent_id__in"] = epics
+            issue_filter[f"{prefix}parent__type__is_epic"] = True
+        return issue_filter
+    # Without an epic: no parent, or a parent that is not an epic
+    condition = Q(parent__isnull=True) | Q(parent__type__isnull=True) | Q(parent__type__is_epic=False)
+    if epics:
+        condition |= Q(parent_id__in=epics, parent__type__is_epic=True)
+    issue_filter[f"{prefix}id__in"] = Issue.all_objects.filter(condition).values("id")
+    return issue_filter
+
+
 def filter_labels(params, issue_filter, method, prefix=""):
     if method == "GET":
         labels = [item for item in params.get("labels").split(",") if item != "null"]
@@ -448,6 +472,7 @@ def issue_filters(query_params, method, prefix=""):
         "estimate_point": filter_estimate_point,
         "priority": filter_priority,
         "parent": filter_parent,
+        "epic": filter_epic,
         "labels": filter_labels,
         "assignees": filter_assignees,
         "mentions": filter_mentions,

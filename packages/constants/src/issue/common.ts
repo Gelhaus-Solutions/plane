@@ -39,6 +39,8 @@ export enum EIssueGroupByToServerOptions {
   "project" = "project_id",
   "created_by" = "created_by",
   "team_project" = "project_id",
+  // the item's epic (E11): its parent when that is an epic
+  "epic" = "epic_id",
 }
 
 export enum EIssueGroupBYServerToProperty {
@@ -53,6 +55,7 @@ export enum EIssueGroupBYServerToProperty {
   "target_date" = "target_date",
   "project_id" = "project_id",
   "created_by" = "created_by",
+  "epic_id" = "parent_id",
 }
 
 export enum EIssueCommentAccessSpecifier {
@@ -100,6 +103,8 @@ export const DRAG_ALLOWED_GROUPS: TIssueGroupByOptions[] = [
   "labels",
   "module",
   "cycle",
+  // a drop on an epic's group makes the epic the item's parent (r4-13)
+  "epic",
 ];
 
 export type TCreateModalStoreTypes =
@@ -127,6 +132,7 @@ export const ISSUE_GROUP_BY_OPTIONS: {
   { key: "labels", titleTranslationKey: "common.labels" },
   { key: "assignees", titleTranslationKey: "common.assignees" },
   { key: "created_by", titleTranslationKey: "common.created_by" },
+  { key: "epic", titleTranslationKey: "common.epic" },
   { key: null, titleTranslationKey: "common.none" },
 ];
 

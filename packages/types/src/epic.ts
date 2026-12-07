@@ -24,6 +24,12 @@ export type TEpicProgress = {
   total: number;
 };
 
+/** The sum of the children's numeric estimates: in scope (cancelled left out) and done. */
+export type TEpicEstimate = {
+  total: number;
+  done: number;
+};
+
 export type TEpicUpdate = {
   id: string;
   epic_id: string;
@@ -67,6 +73,8 @@ export type TEpic = {
   size: TEpicSize | null;
   wave_id: string | null;
   progress: TEpicProgress;
+  /** Null when no child carries a numeric estimate. */
+  estimate: TEpicEstimate | null;
   health: TEpicHealth | null;
   health_source: "update" | "pace" | null;
   projected_date: string | null;
