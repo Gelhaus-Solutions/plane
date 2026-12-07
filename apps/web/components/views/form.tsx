@@ -31,7 +31,12 @@ import type {
   IIssueFilters,
 } from "@plane/types";
 import { EViewAccess, EIssuesStoreType } from "@plane/types";
-import { getComputedDisplayFilters, getComputedDisplayProperties, getTabIndex } from "@plane/utils";
+import {
+  getComputedDisplayFilters,
+  getComputedDisplayProperties,
+  getTabIndex,
+  getViewQueryPayload,
+} from "@plane/utils";
 // components
 import { DisplayFiltersSelection, FiltersDropdown } from "@/components/issues/issue-layouts/filters";
 import { WorkItemFiltersRow } from "@/components/work-item-filters/filters-row";
@@ -101,7 +106,7 @@ export const ProjectViewForm = observer(function ProjectViewForm(props: Props) {
       name: formData.name,
       description: formData.description,
       logo_props: formData.logo_props,
-      rich_filters: formData.rich_filters,
+      ...getViewQueryPayload(data?.pql ?? preLoadedData?.pql, formData.rich_filters),
       display_filters: formData.display_filters,
       display_properties: formData.display_properties,
       access: formData.access,

@@ -125,6 +125,9 @@ export class ProjectViewIssuesFilter extends IssueFilterHelperStore implements I
       filteredParams
     );
 
+    // A view with a query runs by it, not by its chips
+    if (userFilters.pql) filteredRouteParams.pql = userFilters.pql;
+
     return filteredRouteParams;
   }
 
@@ -144,7 +147,9 @@ export class ProjectViewIssuesFilter extends IssueFilterHelperStore implements I
   );
 
   mutateFilters: IProjectViewIssuesFilter["mutateFilters"] = action((workspaceSlug, viewId, viewDetails) => {
-    const richFilters: TWorkItemFilterExpression = viewDetails?.rich_filters;
+    const pql = viewDetails?.pql?.trim() ?? "";
+    // the chips of a view with a query are another form of it: applying both would run it twice
+    const richFilters: TWorkItemFilterExpression = pql ? {} : viewDetails?.rich_filters;
     const displayFilters: IIssueDisplayFilterOptions = this.computedDisplayFilters(viewDetails?.display_filters);
     const displayProperties: IIssueDisplayProperties = this.computedDisplayProperties(viewDetails?.display_properties);
 
@@ -167,6 +172,7 @@ export class ProjectViewIssuesFilter extends IssueFilterHelperStore implements I
 
     runInAction(() => {
       set(this.filters, [viewId, "richFilters"], richFilters);
+      set(this.filters, [viewId, "pql"], pql);
       set(this.filters, [viewId, "displayFilters"], displayFilters);
       set(this.filters, [viewId, "displayProperties"], displayProperties);
       set(this.filters, [viewId, "kanbanFilters"], kanbanFilters);

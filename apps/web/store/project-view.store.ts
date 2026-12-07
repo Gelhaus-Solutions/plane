@@ -235,6 +235,13 @@ export class ProjectViewStore implements IProjectViewStore {
 
     const response = await this.viewService.patchView(workspaceSlug, projectId, viewId, data);
 
+    // the server writes a view's query from its chips: take it from the answer
+    if (response?.pql !== undefined) {
+      runInAction(() => {
+        set(this.viewMap, [viewId, "pql"], response.pql);
+      });
+    }
+
     return response;
   }
 

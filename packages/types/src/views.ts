@@ -28,6 +28,8 @@ export interface IProjectView {
   name: string;
   description: string;
   rich_filters: TWorkItemFilterExpression;
+  /** The view's query. A view that has one runs by it, not by its chips */
+  pql?: string;
   display_filters: IIssueDisplayFilterOptions;
   display_properties: IIssueDisplayProperties;
   query: IIssueFilterOptions;

@@ -117,11 +117,12 @@ export const ProjectLevelWorkItemFiltersHOC = observer(function ProjectLevelWork
 
   const getViewFilterPayload: (filterExpression: TWorkItemFilterExpression) => Partial<IProjectView> = useCallback(
     (filterExpression: TWorkItemFilterExpression) => ({
-      rich_filters: cloneDeep(filterExpression),
+      // a view with a query keeps it: chips added on top apply to what is on screen, not to the saved view
+      ...(viewDetails?.pql ? { pql: viewDetails.pql } : { rich_filters: cloneDeep(filterExpression) }),
       display_filters: cloneDeep(initialWorkItemFilters?.displayFilters),
       display_properties: cloneDeep(initialWorkItemFilters?.displayProperties),
     }),
-    [initialWorkItemFilters]
+    [initialWorkItemFilters, viewDetails?.pql]
   );
 
   const handleViewSave = useCallback(
