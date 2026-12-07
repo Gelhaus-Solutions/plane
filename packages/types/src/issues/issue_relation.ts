@@ -4,9 +4,18 @@
  * See the LICENSE file for details.
  */
 
+import type { TAgentSessionLite } from "../agents";
 import type { TIssue } from "./issue";
 
-export type TIssueRelation = Record<TIssueRelationTypes, TIssue[]>;
+/** A related work item as the relation list sends it. */
+export type TIssueRelationIssue = TIssue & {
+  /** On `discovered_from`: when the origin was linked. */
+  linked_at?: string;
+  /** On `discovered`: the agent session that filed the follow-up. */
+  filed_by_session?: TAgentSessionLite | null;
+};
+
+export type TIssueRelation = Record<TIssueRelationTypes, TIssueRelationIssue[]>;
 
 export type TIssueRelationMap = {
   [issue_id: string]: Record<TIssueRelationTypes, string[]>;
@@ -14,4 +23,10 @@ export type TIssueRelationMap = {
 
 export type TIssueRelationIdMap = Record<TIssueRelationTypes, string[]>;
 
-export type TIssueRelationTypes = "blocking" | "blocked_by" | "duplicate" | "relates_to";
+export type TIssueRelationTypes =
+  | "blocking"
+  | "blocked_by"
+  | "duplicate"
+  | "relates_to"
+  | "discovered_from"
+  | "discovered";

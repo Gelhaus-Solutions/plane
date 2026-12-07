@@ -25,6 +25,7 @@ import useReloadConfirmations from "@/hooks/use-reload-confirmation";
 import { WorkItemVersionService } from "@/services/issue";
 // local components
 import type { TIssueOperations } from "../issue-detail";
+import { IssueOriginLine } from "../issue-detail/origin-line";
 import { IssueParentDetail } from "../issue-detail/parent";
 import { IssueReaction } from "../issue-detail/reactions";
 import { IssueTitleInput } from "../title-input";
@@ -176,6 +177,13 @@ export const PeekOverviewIssueDetails = observer(function PeekOverviewIssueDetai
           )}
         </div>
       </div>
+
+      <IssueOriginLine
+        workspaceSlug={workspaceSlug}
+        projectId={issue.project_id}
+        issueId={issueId}
+        disabled={disabled || isArchived}
+      />
     </div>
   );
 });

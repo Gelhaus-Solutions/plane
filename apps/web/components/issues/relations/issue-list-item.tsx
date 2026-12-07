@@ -19,6 +19,8 @@ import { EIssueServiceType } from "@plane/types";
 import { StateGroupIcon } from "@plane/blocks/icons";
 import { ControlLink } from "@plane/blocks/layout";
 import { generateWorkItemLink } from "@plane/utils";
+// components
+import { AgentSessionChip } from "@/components/agents/session-chip";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
@@ -60,6 +62,7 @@ export const RelationIssueListItem = observer(function RelationIssueListItem(pro
   // store hooks
   const {
     issue: { getIssueById },
+    relation,
     removeRelation,
     toggleCreateIssueModal,
     toggleDeleteIssueModal,
@@ -69,6 +72,7 @@ export const RelationIssueListItem = observer(function RelationIssueListItem(pro
   const { isMobile } = usePlatformOS();
   // derived values
   const issue = getIssueById(relationIssueId);
+  const filedBySession = relationKey === "discovered" ? relation.filedBySessionMap[relationIssueId] : undefined;
   const { handleRedirection } = useIssuePeekOverviewRedirection(!!issue?.is_epic);
   const issueOperations = useRelationOperations(issue?.is_epic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
   const projectDetail = (issue && issue.project_id && project.getProjectById(issue.project_id)) || undefined;
@@ -120,7 +124,9 @@ export const RelationIssueListItem = observer(function RelationIssueListItem(pro
   const handleRemoveRelation = (e: React.MouseEvent<HTMLElement, MouseEvent>) => {
     e.preventDefault();
     e.stopPropagation();
-    removeRelation(workspaceSlug, projectId, issueId, relationKey, relationIssueId);
+    // the endpoint is the one of the item being viewed, which may be in another project than the row's
+    const viewedProjectId = getIssueById(issueId)?.project_id;
+    if (viewedProjectId) removeRelation(workspaceSlug, viewedProjectId, issueId, relationKey, relationIssueId);
   };
 
   return (
@@ -144,6 +150,28 @@ export const RelationIssueListItem = observer(function RelationIssueListItem(pro
             <Tooltip label={issue.name} layout="stacked" disabled={isMobile}>
               <span className="min-w-0 flex-1 truncate text-primary">{issue.name}</span>
             </Tooltip>
+            {filedBySession && (
+              <span className="flex shrink-0 items-center gap-[5px] text-[11.5px] text-tertiary">
+                <span className="inline-flex h-4 items-center rounded-[5px] bg-accent-subtle px-[5px] text-[9.5px] font-semibold tracking-[0.06em] text-accent-primary uppercase">
+                  {t("agents.tag.agent")}
+                </span>
+                {t("work_item_detail.filed_by")}
+                {/* the chip opens the session's card, not the work item */}
+                <span
+                  role="presentation"
+                  className="inline-flex"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+                  }}
+                >
+                  <AgentSessionChip session={filedBySession} size="sm" showBot={false} />
+                </span>
+              </span>
+            )}
             {/* The row's ControlLink activates on click and on Enter/Space, so the menu's own
                 activation must not reach it. */}
             <div

@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { observer } from "mobx-react";
+import { TrendUpOutline } from "@makeplane/propel/icons";
 // plane imports
 import { useTranslation } from "@plane/i18n";
 import type { TIssue, TIssueServiceType, TIssueRelationTypes } from "@plane/types";
@@ -70,6 +71,7 @@ export const RelationsCollapsibleContent = observer(function RelationsCollapsibl
 
   // store hooks
   const {
+    issue: { getIssueById },
     relation: { getRelationsByIssueId, removeRelation },
     toggleDeleteIssueModal,
     toggleCreateIssueModal,
@@ -107,7 +109,8 @@ export const RelationsCollapsibleContent = observer(function RelationsCollapsibl
 
   // map relations to array
   const relationsArray = (Object.keys(relations) as TIssueRelationTypes[])
-    .filter((relationKey) => !!ISSUE_RELATION_OPTIONS[relationKey])
+    // the origins have their own line under the description
+    .filter((relationKey) => !!ISSUE_RELATION_OPTIONS[relationKey] && relationKey !== "discovered_from")
     .map((relationKey) => {
       const issueIds = relations[relationKey];
       const issueRelationOption = ISSUE_RELATION_OPTIONS[relationKey];
@@ -137,11 +140,22 @@ export const RelationsCollapsibleContent = observer(function RelationsCollapsibl
         {filteredRelationsArray.map((relation) => (
           <div key={relation.relationKey} className="border-b border-subtle last:border-b-0">
             <div
-              className={cn("px-2.5 pt-2 pb-0.5 text-[11.5px] font-semibold text-secondary", {
-                "text-danger-primary": relation.relationKey === "blocked_by",
-              })}
+              className={cn(
+                "flex items-center gap-[5px] px-2.5 pt-2 pb-0.5 text-[11.5px] font-semibold text-secondary",
+                {
+                  "text-danger-primary": relation.relationKey === "blocked_by",
+                  "text-accent-primary": relation.relationKey === "discovered",
+                }
+              )}
             >
-              {relation.label}
+              {relation.relationKey === "discovered" ? (
+                <>
+                  <TrendUpOutline className="size-3.5 shrink-0" aria-hidden="true" />
+                  {t("work_item_detail.discovered_while_working")}
+                </>
+              ) : (
+                relation.label
+              )}
             </div>
             <RelationIssueList
               workspaceSlug={workspaceSlug}
@@ -173,7 +187,8 @@ export const RelationsCollapsibleContent = observer(function RelationsCollapsibl
             ) {
               await removeRelation(
                 workspaceSlug,
-                issueCrudState.removeRelation.issue.project_id,
+                getIssueById(issueCrudState.removeRelation.issueId)?.project_id ??
+                  issueCrudState.removeRelation.issue.project_id,
                 issueCrudState.removeRelation.issueId,
                 issueCrudState.removeRelation.relationKey as TIssueRelationTypes,
                 issueCrudState.removeRelation.relationIssueId,
