@@ -25,6 +25,7 @@ from plane.db.models import (
     ProjectMember,
 )
 from django.db.models import Subquery
+from plane.utils.issue_visibility import hidden_issue_ids
 
 # Third Party imports
 from celery import shared_task
@@ -309,7 +310,13 @@ def notifications(
 
             issue_subscribers = list(set(issue_subscribers) - {uuid.UUID(actor_id)})
 
+            # The work items the entries name, a relation's other end among them
+            named_ids = [a.get("old_identifier") for a in issue_activities_created if a.get("old_identifier")]
+
             for subscriber in issue_subscribers:
+                # No notice or mail names a work item its receiver may not view
+                hidden_ids = hidden_issue_ids(subscriber, named_ids)
+
                 if issue.created_by_id and issue.created_by_id == subscriber:
                     sender = "in_app:issue_activities:created"
                 elif subscriber in issue_assignees and issue.created_by_id not in issue_assignees:
@@ -322,6 +329,9 @@ def notifications(
                 for issue_activity in issue_activities_created:
                     # If activity done in blocking then blocked by email should not go
                     if issue_activity.get("issue_detail").get("id") != issue_id:
+                        continue
+
+                    if issue_activity.get("old_identifier") in hidden_ids:
                         continue
 
                     # Do not send notification for description update
