@@ -31,6 +31,7 @@ from plane.db.models import (
     StateGroup,
     WorkItemClaim,
 )
+from plane.utils.issue_visibility import visible_issue_ids
 
 EPIC_TYPE_NAME = "Epic"
 PACE_WINDOW_DAYS = 28
@@ -290,16 +291,13 @@ def added_since(epic, since):
 
 
 def needs(epic, user):
-    """The work items the epic is blocked by, in the projects the user is a member of."""
+    """The work items the epic is blocked by, those the user may view."""
     blocker_ids = IssueRelation.objects.filter(issue=epic, relation_type="blocked_by").values_list(
         "related_issue_id", flat=True
     )
     items = (
-        Issue.issue_objects.filter(
-            pk__in=blocker_ids,
-            project__project_projectmember__member=user,
-            project__project_projectmember__is_active=True,
-        )
+        Issue.issue_objects.filter(pk__in=blocker_ids)
+        .filter(pk__in=visible_issue_ids(user))
         .select_related("state__state_group", "project")
         .order_by("sequence_id")
     )

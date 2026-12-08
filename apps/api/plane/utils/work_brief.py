@@ -10,6 +10,7 @@ from django.db.models import Q
 from plane.db.models import Issue, IssueAssignee, IssueComment, IssueLabel, IssueLink, IssueRelation
 from plane.db.models.issue import IssueRelationChoices
 from plane.utils import agent_assignments, agent_steering
+from plane.utils.issue_visibility import visible_issue_ids
 
 DETAILS = ("concise", "detailed")
 CLOSED_GROUPS = ("completed", "cancelled")
@@ -42,10 +43,15 @@ def _cut(text, limit):
     return text[:limit].rstrip(), True
 
 
-def _relations(issue):
+def _relations(issue, viewer):
+    """The related work items ``viewer`` may read; none without a viewer."""
+    if viewer is None:
+        return []
     reverse = getattr(IssueRelationChoices, "_REVERSE_MAPPING", {})
+    visible = visible_issue_ids(viewer)
     rows = IssueRelation.objects.filter(
-        Q(issue=issue) | Q(related_issue=issue), deleted_at__isnull=True
+        Q(issue=issue, related_issue_id__in=visible) | Q(related_issue=issue, issue_id__in=visible),
+        deleted_at__isnull=True,
     ).select_related("issue__project", "issue__state", "related_issue__project", "related_issue__state")
     out = []
     for row in rows:
@@ -100,8 +106,8 @@ def _agents(issue, detail):
     }
 
 
-def brief(issue, detail="concise"):
-    """The brief of ``issue``; ``detail`` is concise or detailed."""
+def brief(issue, detail="concise", viewer=None):
+    """The brief of ``issue`` for ``viewer``; ``detail`` is concise or detailed."""
     description, cut = _cut(issue.description_stripped, DESCRIPTION_LIMIT[detail])
     assignees = IssueAssignee.objects.filter(issue=issue, deleted_at__isnull=True).select_related("assignee")
     labels = IssueLabel.objects.filter(issue=issue, deleted_at__isnull=True).select_related("label")
@@ -130,7 +136,7 @@ def brief(issue, detail="concise"):
         "parent": _ref(parent) if parent is not None else None,
         "description": description,
         **({"description_cut": True} if cut else {}),
-        "relations": _relations(issue),
+        "relations": _relations(issue, viewer),
         "sub_items": _sub_items(issue, detail),
         "comments": _comments(issue, detail),
         "links": [{"title": link.title, "url": link.url} for link in links],

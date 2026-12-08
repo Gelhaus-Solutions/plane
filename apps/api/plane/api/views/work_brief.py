@@ -32,4 +32,4 @@ class WorkItemBriefAPIEndpoint(BaseAPIView):
         # a restricted guest sees only the items it created
         if guest_cannot_view_issue(request.user.id, issue, slug):
             raise Issue.DoesNotExist()
-        return Response(work_brief.brief(issue, detail), status=status.HTTP_200_OK)
+        return Response(work_brief.brief(issue, detail, viewer=request.user), status=status.HTTP_200_OK)

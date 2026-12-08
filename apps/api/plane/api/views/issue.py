@@ -96,6 +96,7 @@ from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.duplicates import likely_duplicates
 from plane.utils.issue_relation_mapper import get_actual_relation
+from plane.utils.issue_visibility import visible_issues_q as visible_issue_q, without_hidden_references
 from plane.utils.pql.backend import apply_pql, pql_params
 from plane.utils.pql.compiler import PQLContext
 from plane.bgtasks.webhook_task import model_activity
@@ -290,32 +291,6 @@ def guest_cannot_view_issue(user_id, issue, slug):
     Callers deny the whole request with 404, the same response as a missing
     issue."""
     return issue is not None and issue.created_by_id != user_id and is_restricted_guest(user_id, issue.project_id, slug)
-
-
-def visible_issue_q(user):
-    """Issue filter for work items `user` may view, across projects: every
-    issue in a project where they are an active member above GUEST or a GUEST
-    with `guest_view_all_features`, otherwise only the issues they created."""
-    return (
-        Q(
-            project__project_projectmember__member=user,
-            project__project_projectmember__is_active=True,
-            project__project_projectmember__role__gt=ROLE.GUEST.value,
-        )
-        | Q(
-            project__project_projectmember__member=user,
-            project__project_projectmember__is_active=True,
-            project__project_projectmember__role=ROLE.GUEST.value,
-            project__guest_view_all_features=True,
-        )
-        | Q(
-            project__project_projectmember__member=user,
-            project__project_projectmember__is_active=True,
-            project__project_projectmember__role=ROLE.GUEST.value,
-            project__guest_view_all_features=False,
-            created_by=user,
-        )
-    )
 
 
 class WorkspaceIssueAPIEndpoint(BaseAPIView):
@@ -1871,7 +1846,8 @@ class IssueActivityListAPIEndpoint(BaseAPIView):
             raise Issue.DoesNotExist()
 
         issue_activities = (
-            IssueActivity.objects.filter(issue_id=issue_id, workspace__slug=slug, project_id=project_id)
+            without_hidden_references(IssueActivity.objects, request.user)
+            .filter(issue_id=issue_id, workspace__slug=slug, project_id=project_id)
             .filter(
                 ~Q(field__in=["comment", "vote", "reaction", "draft"]),
                 project__project_projectmember__member=self.request.user,
@@ -1933,7 +1909,8 @@ class IssueActivityDetailAPIEndpoint(BaseAPIView):
 
         issue_activity = (
             (
-                IssueActivity.objects.filter(issue_id=issue_id, workspace__slug=slug, project_id=project_id, id=pk)
+                without_hidden_references(IssueActivity.objects, request.user)
+                .filter(issue_id=issue_id, workspace__slug=slug, project_id=project_id, id=pk)
                 .filter(
                     ~Q(field__in=["comment", "vote", "reaction", "draft"]),
                     project__project_projectmember__member=self.request.user,
@@ -2772,13 +2749,15 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
         actual_relation = get_actual_relation(relation_type)
         is_reverse = relation_type in ["blocking", "start_after", "finish_after"]
 
-        # Scope to workspace to prevent cross-tenant IDOR
-        # Relations can cross projects so only workspace scope is enforced
+        # Scope to workspace to prevent cross-tenant IDOR. Relations can cross projects, but only to work items the
+        # caller may view: the response names them.
         issues = list(
             Issue.issue_objects.filter(
                 workspace__slug=slug,
                 pk__in=issues,
-            ).values_list("id", flat=True)
+            )
+            .filter(pk__in=Issue.objects.filter(visible_issue_q(request.user)).values("id"))
+            .values_list("id", flat=True)
         )
 
         IssueRelation.objects.bulk_create(

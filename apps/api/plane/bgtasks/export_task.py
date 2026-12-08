@@ -22,6 +22,7 @@ from django.db.models import Prefetch, Q
 from plane.app.permissions import ROLE
 from plane.db.models import ExporterHistory, Issue, IssueComment, IssueRelation, IssueSubscriber
 from plane.utils.exception_logger import log_exception
+from plane.utils.issue_visibility import visible_issue_ids
 from plane.utils.porters.exporter import DataExporter
 from plane.utils.porters.serializers.issue import IssueExportSerializer
 
@@ -145,6 +146,9 @@ def issue_export_task(
         exporter_instance.status = "processing"
         exporter_instance.save(update_fields=["status"])
 
+        # Relations cross projects: name only the related work items the exporter may view
+        visible = visible_issue_ids(exporter_instance.initiated_by_id)
+
         # Build base queryset for issues; guests on projects without
         # guest_view_all_features only get the issues they created.
         workspace_issues = (
@@ -182,11 +186,15 @@ def issue_export_task(
                 ),
                 Prefetch(
                     "issue_relation",
-                    queryset=IssueRelation.objects.select_related("related_issue", "related_issue__project"),
+                    queryset=IssueRelation.objects.filter(related_issue_id__in=visible).select_related(
+                        "related_issue", "related_issue__project"
+                    ),
                 ),
                 Prefetch(
                     "issue_related",
-                    queryset=IssueRelation.objects.select_related("issue", "issue__project"),
+                    queryset=IssueRelation.objects.filter(issue_id__in=visible).select_related(
+                        "issue", "issue__project"
+                    ),
                 ),
                 Prefetch(
                     "parent",
