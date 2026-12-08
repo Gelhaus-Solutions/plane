@@ -45,7 +45,10 @@ def hidden_issue_ids(user, ids):
 
 
 def without_hidden_references(activities, user):
-    """History entries without those whose ``old_identifier`` is a work item ``user`` may not read: a relation entry
-    holds the other item's id there and its key as the value."""
-    hidden = Issue.all_objects.filter(pk=OuterRef("old_identifier")).exclude(pk__in=visible_issue_ids(user))
-    return activities.filter(~Exists(hidden))
+    """History entries without those that name a work item ``user`` may not read. Relation and parent entries hold
+    the other item's id in ``old_identifier`` or ``new_identifier`` and its key as the value."""
+    hidden = Issue.all_objects.exclude(pk__in=visible_issue_ids(user))
+    return activities.filter(
+        ~Exists(hidden.filter(pk=OuterRef("old_identifier"))),
+        ~Exists(hidden.filter(pk=OuterRef("new_identifier"))),
+    )

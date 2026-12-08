@@ -83,8 +83,17 @@ def _comments(issue, detail):
     return {"total": comments.count(), "latest": entries}
 
 
-def _sub_items(issue, detail):
+def _parent(issue, viewer):
+    """The parent, if ``viewer`` may read it."""
+    if viewer is None or not issue.parent_id or issue.parent.deleted_at is not None:
+        return None
+    return issue.parent if visible_issue_ids(viewer).filter(pk=issue.parent_id).exists() else None
+
+
+def _sub_items(issue, detail, viewer):
+    """The sub-items ``viewer`` may read, counted and listed; none without a viewer."""
     children = Issue.issue_objects.filter(parent=issue).select_related("project", "state")
+    children = children.filter(pk__in=visible_issue_ids(viewer)) if viewer else children.none()
     total = children.count()
     out = {"total": total, "open": children.exclude(state__group__in=CLOSED_GROUPS).count()}
     if SUB_ITEMS[detail]:
@@ -112,7 +121,7 @@ def brief(issue, detail="concise", viewer=None):
     assignees = IssueAssignee.objects.filter(issue=issue, deleted_at__isnull=True).select_related("assignee")
     labels = IssueLabel.objects.filter(issue=issue, deleted_at__isnull=True).select_related("label")
     links = IssueLink.objects.filter(issue=issue, deleted_at__isnull=True).order_by("-created_at")
-    parent = issue.parent if issue.parent_id and issue.parent.deleted_at is None else None
+    parent = _parent(issue, viewer)
     return {
         "id": str(issue.id),
         "key": _key(issue),
@@ -137,7 +146,7 @@ def brief(issue, detail="concise", viewer=None):
         "description": description,
         **({"description_cut": True} if cut else {}),
         "relations": _relations(issue, viewer),
-        "sub_items": _sub_items(issue, detail),
+        "sub_items": _sub_items(issue, detail, viewer),
         "comments": _comments(issue, detail),
         "links": [{"title": link.title, "url": link.url} for link in links],
         "agent": _agents(issue, detail),
