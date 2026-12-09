@@ -50,6 +50,7 @@ from plane.bgtasks.workspace_seed_task import workspace_seed
 from plane.utils.url import contains_url
 from plane.utils.csv_utils import sanitize_csv_row
 from plane.utils.audit import record
+from plane.utils.issue_visibility import without_hidden_references
 
 
 # What a workspace's settings change records (E14); the logo and other display props are left out
@@ -374,13 +375,17 @@ class ExportWorkspaceUserActivityEndpoint(BaseAPIView):
         if not request.data.get("date"):
             return Response({"error": "Date is required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        user_activities = IssueActivity.objects.filter(
-            ~Q(field__in=["comment", "vote", "reaction", "draft"]),
-            _visible_issues_q(request.user, prefix="issue__"),
-            workspace__slug=slug,
-            created_at__date=request.data.get("date"),
-            actor_id=user_id,
-        ).select_related("actor", "workspace", "issue", "project")[:10000]
+        user_activities = (
+            without_hidden_references(IssueActivity.objects, request.user)
+            .filter(
+                ~Q(field__in=["comment", "vote", "reaction", "draft"]),
+                _visible_issues_q(request.user, prefix="issue__"),
+                workspace__slug=slug,
+                created_at__date=request.data.get("date"),
+                actor_id=user_id,
+            )
+            .select_related("actor", "workspace", "issue", "project")[:10000]
+        )
 
         header = [
             "Actor name",

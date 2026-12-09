@@ -64,23 +64,7 @@ from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPagina
 from plane.utils.filters import ComplexFilterBackend
 from plane.utils.filters import IssueFilterSet
 from plane.utils.pql.backend import PQLFilterBackend
-
-
-def _visible_issues_q(user, prefix=""):
-    """
-    Limit to issues (reached through ``prefix``) in projects where ``user`` is an
-    active project member. Guests see only issues they created unless the
-    project enables ``guest_view_all_features``.
-
-    Use within a single ``filter()`` call so every condition shares one
-    project-member join.
-    """
-    member = f"{prefix}project__project_projectmember__"
-    return Q(**{f"{member}member": user, f"{member}is_active": True, f"{member}deleted_at__isnull": True}) & (
-        Q(**{f"{member}role__gt": ROLE.GUEST.value})
-        | Q(**{f"{prefix}project__guest_view_all_features": True})
-        | Q(**{f"{prefix}created_by": user})
-    )
+from plane.utils.issue_visibility import visible_issues_q as _visible_issues_q, without_hidden_references
 
 
 class UserLastProjectWithWorkspaceEndpoint(BaseAPIView):
@@ -423,6 +407,7 @@ class WorkspaceUserActivityEndpoint(BaseAPIView):
 
         if projects:
             queryset = queryset.filter(project__in=projects)
+        queryset = without_hidden_references(queryset, request.user)
 
         return self.paginate(
             order_by=sanitize_order_by(

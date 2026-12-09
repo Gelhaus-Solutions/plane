@@ -20,6 +20,7 @@ from .relation import issue_in_project
 from plane.app.serializers import IssueActivitySerializer, IssueCommentSerializer
 from plane.app.permissions import ProjectEntityPermission, allow_permission, issue_hidden_from_guest, ROLE
 from plane.db.models import IssueActivity, IssueComment, CommentReaction, IntakeIssue
+from plane.utils.issue_visibility import without_hidden_references
 
 
 class IssueActivityEndpoint(BaseAPIView):
@@ -46,7 +47,8 @@ class IssueActivityEndpoint(BaseAPIView):
             )
 
         issue_activities = (
-            IssueActivity.objects.filter(issue_id=issue_id)
+            without_hidden_references(IssueActivity.objects, request.user)
+            .filter(issue_id=issue_id)
             .filter(
                 ~Q(field__in=["comment", "vote", "reaction", "draft"]),
                 project__project_projectmember__member=self.request.user,

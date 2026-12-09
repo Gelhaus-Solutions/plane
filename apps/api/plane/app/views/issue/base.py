@@ -72,6 +72,7 @@ from plane.utils.grouper import (
 from plane.utils.host import base_host
 from plane.utils.serializers import writable_data
 from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_visibility import visible_issue_ids
 from plane.utils.order_queryset import order_issue_queryset
 from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPaginator
 from plane.utils.timezone_converter import user_timezone_converter
@@ -1061,14 +1062,18 @@ class IssueDetailEndpoint(BaseAPIView):
                 issue = issue.prefetch_related(
                     Prefetch(
                         "issue_relation",
-                        queryset=IssueRelation.objects.select_related("related_issue"),
+                        queryset=IssueRelation.objects.filter(
+                            related_issue_id__in=visible_issue_ids(request.user)
+                        ).select_related("related_issue"),
                     )
                 )
             if "issue_related" in self.expand:
                 issue = issue.prefetch_related(
                     Prefetch(
                         "issue_related",
-                        queryset=IssueRelation.objects.select_related("issue"),
+                        queryset=IssueRelation.objects.filter(
+                            issue_id__in=visible_issue_ids(request.user)
+                        ).select_related("issue"),
                     )
                 )
 
