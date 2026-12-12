@@ -21,6 +21,7 @@ type Props = {
   workspaceSlug: string;
   widgets: TDashboardWidget[];
   data?: TDashboardData;
+  failed?: boolean;
   per: string;
   canEdit: boolean;
   editing: boolean;
@@ -52,7 +53,8 @@ type TResize = {
 
 /** Twelve columns of 40 px rows: drag a widget by its grip to move it, pull its corner to resize it (r5-21 edit) */
 export function DashboardGrid(props: Props) {
-  const { workspaceSlug, widgets, data, per, canEdit, editing, onLayout, onEdit, onDuplicate, onDelete } = props;
+  const { workspaceSlug, widgets, data, failed, per, canEdit, editing, onLayout, onEdit, onDuplicate, onDelete } =
+    props;
   const gridRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<TDrag | null>(null);
   const [resize, setResize] = useState<TResize | null>(null);
@@ -176,6 +178,7 @@ export function DashboardGrid(props: Props) {
             workspaceSlug={workspaceSlug}
             widget={sized}
             data={data?.widgets[widget.id]}
+            failed={failed}
             per={per}
             canEdit={canEdit}
             editing={editing}

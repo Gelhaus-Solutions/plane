@@ -111,7 +111,9 @@
       "save": "Die Änderung konnte nicht gespeichert werden.",
       "create": "Das Dashboard konnte nicht angelegt werden.",
       "query": "Die Abfrage ist ungültig.",
-      "dashboard_query": "Die Abfrage des Dashboards ist ungültig: {message}"
+      "dashboard_query": "Die Abfrage des Dashboards ist ungültig: {message}",
+      "load": "Das Dashboard konnte nicht geladen werden.",
+      "data": "Die Zahlen konnten nicht geladen werden."
     },
     "series": {
       "created": "Erstellt",

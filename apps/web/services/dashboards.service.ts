@@ -19,6 +19,7 @@ import type {
   TWidgetDraft,
 } from "@/components/dashboards/types";
 import type { TInsightsPeriod } from "@/components/analytics/insights/types";
+import { toRequestError } from "@/components/dashboards/load-state";
 import { APIService } from "./api.service";
 
 type TLayoutEntry = Pick<TDashboardWidget, "id" | "sort_order" | "width" | "height">;
@@ -37,7 +38,7 @@ export class DashboardsService extends APIService {
     return request
       .then((res) => res?.data)
       .catch((err) => {
-        throw err?.response?.data;
+        throw toRequestError(err);
       });
   }
 

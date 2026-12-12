@@ -34,6 +34,8 @@ type Props = {
   workspaceSlug: string;
   widget: TDashboardWidget;
   data?: TWidgetData;
+  /** The numbers could not be loaded: no skeleton waiting for them */
+  failed?: boolean;
   /** per day or per week, for charts over time */
   per: string;
   canEdit: boolean;
@@ -50,7 +52,7 @@ type Props = {
 /** A widget on the dashboard (r5-21): title, actions on hover, what it draws and its query; dashed with a grip and a
  * corner while the dashboard is edited */
 export function WidgetCard(props: Props) {
-  const { workspaceSlug, widget, data, per, canEdit, editing, actions, lifted, drop, style } = props;
+  const { workspaceSlug, widget, data, failed, per, canEdit, editing, actions, lifted, drop, style } = props;
   const { onGripDown, onCornerDown } = props;
   const { t } = useTranslation();
   const showQuery = widget.config.show_query !== false && !!widget.pql.trim();
@@ -167,7 +169,7 @@ export function WidgetCard(props: Props) {
         {data ? (
           <WidgetBody workspaceSlug={workspaceSlug} widget={widget} data={data} />
         ) : (
-          <div className="min-h-8 flex-1 animate-pulse rounded-lg bg-layer-2" />
+          <div className={cn("min-h-8 flex-1 rounded-lg bg-layer-2", !failed && "animate-pulse")} />
         )}
       </div>
       {showQuery && (
