@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { observer } from "mobx-react";
 import { useSearchParams, usePathname } from "next/navigation";
@@ -88,67 +89,47 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
     return redirectionRoute;
   };
 
-  if ((isUserSWRLoading || isUserLoading || workspacesLoader) && !currentUser?.id)
+  const isLoadingUser = (isUserSWRLoading || isUserLoading || workspacesLoader) && !currentUser?.id;
+  const signInPath = `/${pathname ? `?next_path=${pathname}` : ``}`;
+  const isOnboarded = !!currentUserProfile?.id && isUserOnboard;
+
+  // Where this page sends the viewer instead of showing it, or null to show it. Decided while rendering, but the
+  // navigation itself happens once, in the effect below: navigating on every render made a page that re-renders
+  // while the router changes route (the sign-in page sending a signed-in viewer to their workspace) queue a new
+  // navigation on each render, which kept interrupting the one that would have replaced it.
+  const redirectTo = ((): string | null => {
+    if (isLoadingUser || pageType === EPageTypes.PUBLIC) return null;
+    if (pageType === EPageTypes.NON_AUTHENTICATED) {
+      if (!currentUser?.id) return null;
+      return isOnboarded ? getWorkspaceRedirectionUrl() : "/onboarding";
+    }
+    if (pageType === EPageTypes.ONBOARDING) {
+      if (!currentUser?.id) return signInPath;
+      return isOnboarded ? getWorkspaceRedirectionUrl() : null;
+    }
+    if (pageType === EPageTypes.SET_PASSWORD) {
+      if (!currentUser?.id) return signInPath;
+      return !currentUser.is_password_autoset && isOnboarded ? getWorkspaceRedirectionUrl() : null;
+    }
+    if (pageType === EPageTypes.AUTHENTICATED) {
+      if (!currentUser?.id) return signInPath;
+      return isOnboarded ? null : "/onboarding";
+    }
+    return null;
+  })();
+
+  useEffect(() => {
+    if (redirectTo) router.replace(redirectTo);
+  }, [redirectTo, router]);
+
+  if (isLoadingUser)
     return (
       <div className="relative flex h-screen w-full items-center justify-center">
         <LogoSpinner />
       </div>
     );
 
-  if (pageType === EPageTypes.PUBLIC) return <>{children}</>;
-
-  if (pageType === EPageTypes.NON_AUTHENTICATED) {
-    if (!currentUser?.id) return <>{children}</>;
-    else {
-      if (currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.push(currentRedirectRoute);
-        return <></>;
-      } else {
-        router.push("/onboarding");
-        return <></>;
-      }
-    }
-  }
-
-  if (pageType === EPageTypes.ONBOARDING) {
-    if (!currentUser?.id) {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
-    } else {
-      if (currentUser && currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.replace(currentRedirectRoute);
-        return <></>;
-      } else return <>{children}</>;
-    }
-  }
-
-  if (pageType === EPageTypes.SET_PASSWORD) {
-    if (!currentUser?.id) {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
-    } else {
-      if (currentUser && !currentUser?.is_password_autoset && currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.push(currentRedirectRoute);
-        return <></>;
-      } else return <>{children}</>;
-    }
-  }
-
-  if (pageType === EPageTypes.AUTHENTICATED) {
-    if (currentUser?.id) {
-      if (currentUserProfile && currentUserProfile?.id && isUserOnboard) return <>{children}</>;
-      else {
-        router.push(`/onboarding`);
-        return <></>;
-      }
-    } else {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
-    }
-  }
+  if (redirectTo) return <></>;
 
   return <>{children}</>;
 });
