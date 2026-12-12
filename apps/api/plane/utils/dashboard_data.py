@@ -133,7 +133,9 @@ def widget_data(scope, chart, pql, config):
         "list": item_list,
     }[chart]
     data = builder(items, scope.period, config)
-    return {**data, "matched": items.count(), "ms": round((time.monotonic() - started) * 1000)}
+    # a number counting what matches has just counted it
+    matched = data["value"] if chart == "number" and config["measure"] == "count" else items.count()
+    return {**data, "matched": matched, "ms": round((time.monotonic() - started) * 1000)}
 
 
 # ---------------------------------------------------------------------------- dates
