@@ -8,6 +8,8 @@ widget draws, resolved meaning done or cancelled."""
 from datetime import timedelta
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -223,6 +225,15 @@ class TestDashboards:
             format="json",
         ).data
         assert (ok["value"], ok["period"]["bucket"]) == (1, "week")
+
+    @pytest.mark.django_db
+    def test_a_count_is_counted_once(self, session_client, workspace, items):
+        dashboard = create(session_client, workspace, widgets=THROUGHPUT[:1])
+        body = {"chart": "number", "pql": "stateGroup IN openStates()", "config": {"measure": "count"}}
+        with CaptureQueriesContext(connection) as queries:
+            data = session_client.post(url(workspace, dashboard["id"], "preview"), body, format="json").data
+        assert data["matched"] == data["value"] == 1
+        assert sum("COUNT(*)" in q["sql"] and '"issues"' in q["sql"] for q in queries.captured_queries) == 1
 
     @pytest.mark.django_db
     def test_rows_and_series_split_through_assignees_and_labels(

@@ -52,6 +52,7 @@ import { useWorkspace } from "@/hooks/store/use-workspace";
 import { useUser } from "@/hooks/store/user";
 // local imports
 import { DashboardGrid } from "./grid";
+import { isNotFound, isRefusedLens, shownData } from "./load-state";
 import { HeadButton, Kbd } from "./parts";
 import { PQLCode } from "./pql-code";
 import { DashboardPresence } from "./presence";
@@ -116,7 +117,9 @@ export const DashboardRoot = observer(function DashboardRoot(props: Props) {
   // data
   const { data: dashboard, error, mutate } = useDashboard(workspaceSlug, dashboardId);
   const { scope, effective, update, reset, tried } = useDashboardScope(dashboard, projectId);
-  const { data, error: dataError } = useDashboardData(workspaceSlug, dashboard, scope);
+  const { data: lastData, error: dataError, mutate: reloadData } = useDashboardData(workspaceSlug, dashboard, scope);
+  // a failed reload (another period, projects or query) says so instead of leaving the earlier numbers up
+  const data = shownData(lastData, dataError);
   // states
   const [editing, setEditing] = useState(searchParams.get("edit") === "1");
   const [editor, setEditor] = useState<{ open: boolean; widget: TDashboardWidget | null }>({
@@ -304,12 +307,22 @@ export const DashboardRoot = observer(function DashboardRoot(props: Props) {
   }, [canEdit, isEditing, undoLast, openEditor]);
 
   if (error && !dashboard) {
+    // a missing dashboard is not found; anything else (the network, a timeout, the server) is worth another try
+    const notFound = isNotFound(error);
     return (
       <div className="flex size-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <p className="text-14 font-medium text-primary">{t("dashboards.not_found")}</p>
-        <Link to={`${base}/`} className="text-13 text-accent-primary hover:underline">
-          {t("dashboards.back_to_list")}
-        </Link>
+        <p className="text-14 font-medium text-primary">
+          {notFound ? t("dashboards.not_found") : t("dashboards.errors.load")}
+        </p>
+        {notFound ? (
+          <Link to={`${base}/`} className="text-13 text-accent-primary hover:underline">
+            {t("dashboards.back_to_list")}
+          </Link>
+        ) : (
+          <button type="button" onClick={() => void mutate()} className="text-13 text-accent-primary hover:underline">
+            {t("common.retry")}
+          </button>
+        )}
       </div>
     );
   }
@@ -340,10 +353,7 @@ export const DashboardRoot = observer(function DashboardRoot(props: Props) {
   // the lens: a dashboard that does not count the project (a stale link) is refused rather than drawn empty
   const lensProject = getProjectById(projectId);
   const lensName = lensProject?.name ?? "";
-  const refused =
-    !!projectId &&
-    !!dashboard &&
-    (!countsProject(dashboard, projectId) || typeof (dataError as { error?: unknown } | undefined)?.error === "string");
+  const refused = !!projectId && !!dashboard && (!countsProject(dashboard, projectId) || isRefusedLens(dataError));
   // its other projects, which the lens leaves out; all of them when refused
   const otherProjects = (dashboard?.project_ids ?? [])
     .filter((id) => refused || id !== projectId)
@@ -659,6 +669,14 @@ export const DashboardRoot = observer(function DashboardRoot(props: Props) {
             </span>
           )}
         </div>
+        {dataError && !refused && (
+          <p role="alert" className="flex items-center gap-2 text-12 text-danger-primary">
+            {t("dashboards.errors.data")}
+            <button type="button" onClick={() => void reloadData()} className="text-accent-primary hover:underline">
+              {t("common.retry")}
+            </button>
+          </p>
+        )}
         {data?.error && !refused && (
           <p role="alert" className="text-12 text-danger-primary">
             {t("dashboards.errors.dashboard_query", { message: data.error.message })}
@@ -739,6 +757,7 @@ export const DashboardRoot = observer(function DashboardRoot(props: Props) {
             workspaceSlug={workspaceSlug}
             widgets={dashboard.widgets}
             data={data}
+            failed={!!dataError}
             per={per}
             canEdit={canEdit}
             editing={isEditing}

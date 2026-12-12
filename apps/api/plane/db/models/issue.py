@@ -469,6 +469,14 @@ class IssueActivity(ProjectBaseModel):
         verbose_name_plural = "Issue Activities"
         db_table = "issue_activities"
         ordering = ("-created_at",)
+        indexes = [
+            # an item's last change of state, which dates a cancelled item for dashboards and analytics
+            models.Index(
+                fields=["issue", "-created_at"],
+                name="issue_activity_state_idx",
+                condition=Q(field="state", deleted_at__isnull=True),
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         if self._state.adding and self.agent_session_id is None:

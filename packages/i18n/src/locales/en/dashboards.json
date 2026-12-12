@@ -111,7 +111,9 @@
       "save": "The change could not be saved.",
       "create": "The dashboard could not be made.",
       "query": "The query is not valid.",
-      "dashboard_query": "The dashboard's query is not valid: {message}"
+      "dashboard_query": "The dashboard's query is not valid: {message}",
+      "load": "The dashboard could not be loaded.",
+      "data": "The numbers could not be loaded."
     },
     "series": {
       "created": "Created",
