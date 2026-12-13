@@ -7,11 +7,33 @@
 import { observer } from "mobx-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import useSWR from "swr";
 // plane internal packages
+import { Badge } from "@makeplane/propel/components/badge";
+import { InstanceService } from "@plane/services";
 import { cn } from "@plane/utils";
 // hooks
 import { useTheme } from "@/hooks/store";
 import { useSidebarMenu } from "@/hooks/use-sidebar-menu";
+import { coreSidebarMenuLinks } from "@/hooks/use-sidebar-menu/core";
+
+const instanceService = new InstanceService();
+
+/** The mails of the last day that failed or are still being retried. */
+function MailFailures() {
+  const { data } = useSWR("INSTANCE_MAIL_FAILURES", () => instanceService.emailDeliveries(), {
+    refreshInterval: 60_000,
+  });
+  const count = data ? data.last_24_hours.failed + data.last_24_hours.retrying : 0;
+  if (count === 0) return null;
+
+  return (
+    <span className="ml-auto">
+      <Badge variant="danger" size="xs" label={String(count)} />
+      <span className="sr-only">mails failed or retrying</span>
+    </span>
+  );
+}
 
 /** The God mode sections, as 28 px rows with the selected tint and an accent icon. */
 export const AdminSidebarMenu = observer(function AdminSidebarMenu() {
@@ -47,6 +69,7 @@ export const AdminSidebarMenu = observer(function AdminSidebarMenu() {
           >
             <item.Icon className="size-4 shrink-0" />
             <span className="truncate">{item.name}</span>
+            {item.href === coreSidebarMenuLinks.email.href && <MailFailures />}
           </Link>
         );
       })}
