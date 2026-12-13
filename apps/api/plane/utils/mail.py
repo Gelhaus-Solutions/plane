@@ -12,6 +12,7 @@ attempt lands in ``EmailDelivery`` for God mode.
 """
 
 import logging
+import re
 import smtplib
 import socket
 from collections import namedtuple
@@ -43,6 +44,27 @@ MAIL_TASK = {
     "retry_jitter": True,
     "max_retries": 5,
 }
+
+
+def retry_window_seconds():
+    """How long the retries of one mail can take, at most, from the first try."""
+    return sum(
+        min(MAIL_TASK["retry_backoff"] * 2**retry, MAIL_TASK["retry_backoff_max"])
+        for retry in range(MAIL_TASK["max_retries"])
+    )
+
+
+# The server's reply inside an smtplib error: (550, b'mailbox unavailable')
+_SMTP_REPLY = re.compile(r"""\((\d{3}), b?(['"])(.*?)\2[,)]""", re.S)
+
+
+def short_reason(error):
+    """A recorded error as one line: the server's reply where there is one, without the exception's name."""
+    reply = _SMTP_REPLY.search(error)
+    if reply:
+        text = " ".join(reply.group(3).replace("\\n", " ").split())
+        return f"{reply.group(1)} {text}"
+    return re.sub(r"^\w+: ", "", error)
 
 
 def mail_settings():
@@ -108,10 +130,12 @@ def send_mail(kind, to, subject, html, task=None, log_subject=None, attachments=
     ``task`` is the bound Celery task, so retries of one mail share a record.
     ``log_subject`` replaces a subject that carries a secret, such as a sign-in code.
     ``attachments`` are ``(filename, content, mimetype)`` tuples.
-    Returns the ``EmailDelivery``; raises ``TransientMailError`` when a retry is due.
+    Returns the ``EmailDelivery``, with the exception of a failed attempt on ``error``;
+    raises ``TransientMailError`` when a retry is due.
     """
     delivery = _delivery(kind, to, log_subject or subject, task)
     delivery.attempts += 1
+    delivery.error = None
     settings = mail_settings()
 
     def finish(status, error=""):
@@ -123,9 +147,9 @@ def send_mail(kind, to, subject, html, task=None, log_subject=None, attachments=
         return delivery
 
     if not settings.host:
-        return finish(EmailDelivery.Status.FAILED, "SMTP is not configured (God mode > Email)")
+        return finish(EmailDelivery.Status.FAILED, "SMTP is not configured (God mode > Mail)")
     if not settings.sender:
-        return finish(EmailDelivery.Status.FAILED, "No sender address: set the From address in God mode > Email")
+        return finish(EmailDelivery.Status.FAILED, "No sender address: set the From address in God mode > Mail")
 
     message = EmailMultiAlternatives(
         subject=subject,
@@ -147,6 +171,7 @@ def send_mail(kind, to, subject, html, task=None, log_subject=None, attachments=
             logger.warning(f"Mail {kind} to {to} failed, retrying: {reason}")
             raise TransientMailError(reason) from error
         logger.error(f"Mail {kind} to {to} failed: {reason}")
+        delivery.error = error
         return finish(EmailDelivery.Status.FAILED, reason)
 
     logger.info(f"Mail {kind} sent to {to}")
