@@ -10,7 +10,8 @@ import uuid
 from rest_framework import status
 from rest_framework.response import Response
 
-from plane.app.permissions import ROLE, allow_permission
+from plane.api.views.issue import is_restricted_guest
+from plane.app.permissions import ROLE, allow_permission, issue_hidden_from_guest
 from plane.db.models import AgentSession, Issue, IssueAssignee, WorkItemClaim
 from plane.utils import agent_assignments, agent_board, agent_sessions, agent_steering
 from plane.utils.agent_sessions import SessionError, session_data, sessions_in
@@ -121,11 +122,14 @@ class ProjectAgentRowsEndpoint(BaseAPIView):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def get(self, request, slug, project_id):
+        # a restricted guest sees only the items it created
+        own = {"issue__created_by": request.user} if is_restricted_guest(request.user.id, project_id, slug) else {}
         rows = (
             IssueAssignee.objects.filter(
                 workspace__slug=slug,
                 project_id=project_id,
                 assignee__is_bot=True,
+                **own,
                 issue__deleted_at__isnull=True,
                 issue__archived_at__isnull=True,
                 issue__is_draft=False,
@@ -135,7 +139,7 @@ class ProjectAgentRowsEndpoint(BaseAPIView):
             .order_by("created_at")
         )
         claims = WorkItemClaim.objects.filter(
-            workspace__slug=slug, issue__project_id=project_id, ended_at__isnull=True
+            workspace__slug=slug, issue__project_id=project_id, ended_at__isnull=True, **own
         ).select_related("session__bot__user")
         by_issue = {}
         for row in rows:
@@ -148,7 +152,7 @@ class ProjectAgentRowsEndpoint(BaseAPIView):
             entry["claim"] = agent_assignments.claim_data(claim)
         # An item that waits for an answer shows it even when no agent is assigned or holds it
         open_questions = agent_steering.awaiting_input(
-            workspace__slug=slug, project_id=project_id, issue__deleted_at__isnull=True
+            workspace__slug=slug, project_id=project_id, issue__deleted_at__isnull=True, **own
         )
         for issue_id, question in open_questions.items():
             entry = by_issue.setdefault(issue_id, {"issue_id": issue_id, "agents": [], "claim": None})
@@ -158,7 +162,9 @@ class ProjectAgentRowsEndpoint(BaseAPIView):
         return Response({"results": list(by_issue.values())}, status=status.HTTP_200_OK)
 
 
-def _work_item(slug, project_id, issue_id):
+def _work_item(request, slug, project_id, issue_id):
+    if issue_hidden_from_guest(request, slug, project_id, issue_id):
+        return None
     return Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk=issue_id).first()
 
 
@@ -179,14 +185,14 @@ class WorkItemAgentsEndpoint(BaseAPIView):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def get(self, request, slug, project_id, issue_id):
-        issue = _work_item(slug, project_id, issue_id)
+        issue = _work_item(request, slug, project_id, issue_id)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
         return Response(_item_agents(issue), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id, issue_id):
-        issue = _work_item(slug, project_id, issue_id)
+        issue = _work_item(request, slug, project_id, issue_id)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
         body = request.data if isinstance(request.data, dict) else {}
@@ -212,7 +218,7 @@ class WorkItemAgentsEndpoint(BaseAPIView):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def delete(self, request, slug, project_id, issue_id):
-        issue = _work_item(slug, project_id, issue_id)
+        issue = _work_item(request, slug, project_id, issue_id)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
         bot = agent_assignments.find_bot(issue.workspace_id, _uuid_or_none(request.GET.get("bot")))
@@ -228,7 +234,7 @@ class WorkItemClaimEndpoint(BaseAPIView):
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def delete(self, request, slug, project_id, issue_id):
-        issue = _work_item(slug, project_id, issue_id)
+        issue = _work_item(request, slug, project_id, issue_id)
         if issue is None:
             return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
         agent_sessions.release(issue)

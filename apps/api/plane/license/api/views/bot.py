@@ -11,6 +11,7 @@ from plane.app.views.base import BaseAPIView
 from plane.db.models import APIToken, WorkspaceBot
 from plane.license.api.permissions import InstanceAdminPermission
 from plane.utils import bots
+from plane.utils.audit import record
 
 
 def _bot_row(bot):
@@ -41,6 +42,15 @@ class InstanceBotEndpoint(BaseAPIView):
         bot = WorkspaceBot.objects.select_related("user", "workspace", "created_by").get(pk=pk)
         if "is_active" not in request.data:
             return Response({"error": "Send is_active"}, status=status.HTTP_400_BAD_REQUEST)
+        was_active = bot.user.is_active
         bots.set_active(bot, bool(request.data.get("is_active")))
         bot.refresh_from_db()
+        record(
+            "bot.enabled" if bot.user.is_active else "bot.disabled",
+            workspace_id=bot.workspace_id,
+            target=bot,
+            target_label=bot.user.display_name,
+            before={"is_active": was_active},
+            after={"is_active": bot.user.is_active},
+        )
         return Response(_bot_row(bot), status=status.HTTP_200_OK)

@@ -29,12 +29,11 @@ BODY_LIMIT = 300
 
 
 def visible_project_ids(user, slug):
-    return {
-        str(project_id)
-        for project_id in ProjectMember.objects.filter(workspace__slug=slug, member=user, is_active=True).values_list(
-            "project_id", flat=True
-        )
-    }
+    """Projects whose work items the viewer sees in full: a guest limited to its own items there is left out."""
+    memberships = ProjectMember.objects.filter(workspace__slug=slug, member=user, is_active=True).exclude(
+        role=5, project__guest_view_all_features=False
+    )
+    return {str(project_id) for project_id in memberships.values_list("project_id", flat=True)}
 
 
 def item_ref(issue):
@@ -258,6 +257,8 @@ def panel(session, visible):
                 "actor": message.actor.display_name if message.actor_id else None,
                 "from_session": _session_ref(message.from_session) if message.from_session_id else None,
                 "queue": message.session_id is None,
+                # False: held back from the session's transports (PLANE-262); None: delivered before the rule
+                "wakes": (message.data or {}).get("wakes"),
                 "at": message.created_at,
                 "acked_at": message.acked_at,
             }

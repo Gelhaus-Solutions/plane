@@ -42,10 +42,10 @@ app.conf.beat_schedule = {
     "check-every-minute-to-apply-agent-question-deadlines": {
         "task": "plane.bgtasks.agent_session_task.apply_question_deadlines",
         "schedule": crontab(minute="*"),  # Every minute: a deadline is a time of day people read
+    },
     "check-every-five-minutes-to-unsnooze-intake-issues": {
         "task": "plane.bgtasks.issue_automation_task.unsnooze_expired_intake_issues",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
-    },
     },
     # Occurs once every day
     "check-every-day-to-delete-hard-delete": {
@@ -108,6 +108,10 @@ app.conf.beat_schedule = {
     "check-every-day-to-delete-exporter-history": {
         "task": "plane.bgtasks.exporter_expired_task.delete_old_s3_link",
         "schedule": crontab(hour=3, minute=45),  # UTC 03:45
+    },
+    "check-every-day-to-prune-audit-events": {
+        "task": "plane.bgtasks.cleanup_task.prune_audit_events",
+        "schedule": crontab(hour=3, minute=50),  # UTC 03:50
     },
 }
 

@@ -237,7 +237,7 @@ class EpicUpdatesEndpoint(BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def get(self, request, slug, project_id, epic_id):
         epic = self._epic(slug, project_id, epic_id)
-        if epic is None:
+        if epic is None or (_guest_only_own(request, slug, epic.project) and epic.created_by_id != request.user.id):
             return Response({"error": "Epic not found."}, status=status.HTTP_404_NOT_FOUND)
         updates = EpicUpdate.objects.filter(epic=epic).order_by("-created_at")[:50]
         return Response([serialize_update(update) for update in updates], status=status.HTTP_200_OK)

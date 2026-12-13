@@ -9,6 +9,7 @@ from datetime import date, timedelta
 import pytest
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.test import APIClient
 
 from django.core.management import call_command
 
@@ -28,6 +29,8 @@ from plane.db.models import (
     ProjectIssueType,
     ProjectMember,
     State,
+    User,
+    WorkspaceMember,
 )
 from plane.utils.epics import derive_health, empty_progress
 from plane.utils.state_groups import default_states
@@ -161,6 +164,21 @@ class TestEpicList:
         row = session_client.get(f"{base(workspace, project)}/epics/").data[0]
         assert (row["health"], row["health_source"]) == ("at_risk", "update")
         assert row["latest_update"]["body"] == "Parser slips a week."
+
+    @pytest.mark.django_db
+    def test_a_restricted_guest_reads_no_updates_of_an_epic_it_did_not_create(self, session_client, workspace, project):
+        epic = create_epic(session_client, workspace, project)
+        url = f"{base(workspace, project)}/epics/{epic['id']}/updates/"
+        session_client.post(url, {"health": "at_risk", "body": "Parser slips a week."}, format="json")
+        guest = User.objects.create(email="guest@plane.so", username="guest_user")
+        WorkspaceMember.objects.create(workspace=workspace, member=guest, role=5)
+        ProjectMember.objects.create(project=project, member=guest, role=5, is_active=True)
+        client = APIClient()
+        client.force_authenticate(user=guest)
+        assert client.get(url).status_code == status.HTTP_404_NOT_FOUND
+        Project.objects.filter(pk=project.pk).update(guest_view_all_features=True)
+        response = client.get(url)
+        assert response.status_code == status.HTTP_200_OK and response.data[0]["body"] == "Parser slips a week."
 
     @pytest.mark.django_db
     def test_an_update_needs_a_known_health(self, session_client, workspace, project):

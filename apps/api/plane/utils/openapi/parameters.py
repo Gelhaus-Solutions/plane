@@ -356,7 +356,8 @@ PQL_PARAMETER = OpenApiParameter(
     location=OpenApiParameter.QUERY,
     description=(
         "Filter with a PQL (Plane Query Language) query. Fields, operators and functions are listed in "
-        "apps/api/plane/utils/pql/README.md. A query that does not parse returns 400 with the error's position."
+        "apps/api/plane/utils/pql/README.md. A query that does not parse returns 400 with the error's position. "
+        "Given up to four times, the queries are parsed apart and combine with AND."
     ),
     required=False,
     examples=[

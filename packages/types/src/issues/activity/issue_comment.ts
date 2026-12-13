@@ -49,7 +49,11 @@ export type TIssueComment = {
   /** The agent session that wrote the comment, when it came through a session. */
   agent_session?: string | null;
   agent_session_detail?: TAgentSessionLite | null;
+  /** Who wrote it: a member of the workspace, an agent, or someone outside the workspace (E34). */
+  provenance?: TCommentProvenance | null;
 };
+
+export type TCommentProvenance = "human" | "agent" | "external";
 
 export type TCommentsOperations = {
   copyCommentLink: (commentId: string) => void;

@@ -114,6 +114,17 @@ class TestProtocol:
         )
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
+    @pytest.mark.django_db
+    def test_a_read_only_token_reads_and_its_writes_are_refused(self, bot, project):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Bearer " + bots.issue_token(bot, label="ci", access="read").token)
+        assert rpc(client, "tools/list").status_code == status.HTTP_200_OK
+        error, listed = tool(client, "workitem", action="list", project_id=str(project.id))
+        assert not error and listed["results"] == []
+        error, message = tool(client, "workitem", action="create", project_id=str(project.id), name="Not mine to add")
+        assert error and "read-only" in message
+        assert not Issue.objects.filter(project=project).exists()
+
 
 @pytest.mark.contract
 class TestInterface:
@@ -206,6 +217,36 @@ class TestTools:
             workitem_id="00000000-0000-0000-0000-000000000000",
         )
         assert error and message.startswith("Plane answered 404")
+
+    @pytest.mark.django_db
+    def test_fields_return_what_they_name_or_say_which_are_unknown(self, bot_client, project):
+        here = {"project_id": str(project.id)}
+        made = new_item(bot_client, project, "Read me")
+        error, _ = tool(
+            bot_client, "workitem", action="update", workitem_id=made["id"], description_stripped="Plain words", **here
+        )
+        assert not error
+
+        error, whole = tool(bot_client, "workitem", action="retrieve_by_identifier", workitem_identifier="AGT-1")
+        assert not error and "description_stripped" not in whole
+        error, item = tool(
+            bot_client,
+            "workitem",
+            action="retrieve_by_identifier",
+            workitem_identifier="AGT-1",
+            fields="name, description_stripped",
+        )
+        assert not error and item == {"name": "Read me", "description_stripped": "Plain words"}
+        error, listed = tool(bot_client, "workitem", action="list", fields="id,description_stripped", **here)
+        assert not error and listed["results"] == [{"id": made["id"], "description_stripped": "Plain words"}]
+
+        error, message = tool(
+            bot_client, "workitem", action="retrieve", workitem_id=made["id"], fields="name,description", **here
+        )
+        assert error and message.startswith("Unknown fields: description. Fields: ")
+        assert "description_html" in message and "description_stripped" in message
+        error, message = tool(bot_client, "workitem", action="list", fields="title", **here)
+        assert error and message.startswith("Unknown fields: title. Fields: ") and "name" in message
 
     @pytest.mark.django_db
     def test_catalog_tools(self, bot_client, api_key_client, project, workspace, create_user):
@@ -346,19 +387,26 @@ class TestWorkItemParts:
         assert not error and "results" in history, history
 
     @pytest.mark.django_db
-    def test_attachments(self, bot_client, project, workspace, monkeypatch):
+    def test_attachments(self, bot, bot_client, project, workspace, create_user, monkeypatch):
         item = new_item(bot_client, project, "Files")
         where = {"project_id": str(project.id), "workitem_id": item["id"]}
-        asset = FileAsset.objects.create(
-            attributes={"name": "spec.pdf", "type": "application/pdf", "size": 10},
-            asset=f"{workspace.id}/spec.pdf",
-            size=10,
-            workspace=workspace,
-            project=project,
-            issue_id=item["id"],
-            entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
-            is_uploaded=True,
-        )
+
+        def attach(name, uploader):
+            asset = FileAsset(
+                attributes={"name": name, "type": "application/pdf", "size": 10},
+                asset=f"{workspace.id}/{name}",
+                size=10,
+                workspace=workspace,
+                project=project,
+                issue_id=item["id"],
+                entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                is_uploaded=True,
+            )
+            # BaseModel.save() takes the creator from the request context unless it is passed
+            asset.save(created_by_id=uploader.id)
+            return asset
+
+        asset = attach("spec.pdf", bot.user)
 
         class Storage:
             def __init__(self, request=None):
@@ -379,6 +427,12 @@ class TestWorkItemParts:
         assert error and "not available on this Plane yet" in message
         error, gone = tool(bot_client, "workitem_attachment", action="delete", attachment_id=str(asset.id), **where)
         assert not error and gone == {"deleted": str(asset.id)}
+
+        # a project member deletes only what it uploaded (upstream WEB-9425)
+        theirs = attach("notes.pdf", create_user)
+        error, message = tool(bot_client, "workitem_attachment", action="delete", attachment_id=str(theirs.id), **where)
+        assert error and "not allowed to delete this attachment" in message
+        assert not FileAsset.objects.get(pk=theirs.pk).is_deleted
 
 
 @pytest.mark.contract

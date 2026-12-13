@@ -15,6 +15,7 @@ from rest_framework import status
 from .base import BaseAPIView
 from plane.db.models import APIToken
 from plane.app.serializers import APITokenSerializer, APITokenReadSerializer
+from plane.utils.audit import record
 
 
 class ApiTokenEndpoint(BaseAPIView):
@@ -34,6 +35,7 @@ class ApiTokenEndpoint(BaseAPIView):
             expired_at=expired_at,
         )
 
+        record("api_token.created", target=api_token, target_label=label, after={"expired_at": expired_at})
         serializer = APITokenSerializer(api_token)
         # Token will be only visible while creating
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -51,6 +53,7 @@ class ApiTokenEndpoint(BaseAPIView):
     def delete(self, request: Request, pk: str) -> Response:
         api_token = APIToken.objects.get(user=request.user, pk=pk)
         api_token.delete()
+        record("api_token.revoked", target=api_token, target_label=api_token.label)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request: Request, pk: str) -> Response:

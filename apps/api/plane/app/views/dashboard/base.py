@@ -21,6 +21,7 @@ from plane.db.models import (
     DashboardWidget,
     Issue,
     Project,
+    ProjectMember,
     Workspace,
     WorkspaceMember,
 )
@@ -128,6 +129,16 @@ class DashboardBase(BaseAPIView):
             archived_at__isnull=True,
         ).values_list("id", flat=True)
 
+    def guest_projects(self, slug):
+        """Projects where the viewer is a guest who sees only the items it created."""
+        return ProjectMember.objects.filter(
+            workspace__slug=slug,
+            member=self.request.user,
+            is_active=True,
+            role=ROLE.GUEST.value,
+            project__guest_view_all_features=False,
+        ).values_list("project_id", flat=True)
+
     def counts(self, dashboard, project_id):
         """Whether the dashboard counts the project: its projects include it, or it has none."""
         return not dashboard.project_ids or str(project_id) in dashboard.project_ids
@@ -157,7 +168,7 @@ class DashboardBase(BaseAPIView):
         if wanted:
             projects = projects.filter(id__in=wanted)
         period = Period.last_days(self.request.user, PERIOD_DAYS[period_key])
-        return Scope(list(projects), pql, period, self.context(slug))
+        return Scope(list(projects), pql, period, self.context(slug), own_only=list(self.guest_projects(slug)))
 
     def dashboard_dict(self, dashboard, slug, widgets=False):
         data = {

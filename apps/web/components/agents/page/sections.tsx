@@ -124,6 +124,7 @@ export function AgentInboxList(props: { slug: string; inbox: TAgentPanelInboxEnt
                 {t("agents.page.waiting")}
               </span>
             )}
+            {entry.wakes === false && <span>{t("agents.page.not_pushed")}</span>}
             <span>
               {entry.queue ? `${t("agents.page.via_queue")} · ` : ""}
               {agentAgo(t, entry.at)}

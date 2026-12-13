@@ -180,7 +180,8 @@ Actions:
       new area is ready for work in one call; running it again adds only what is missing.
 
 identifier is the work item prefix, such as ENG; project_id and template_project_id also take it. network is 0
-for secret, 2 for public. project_lead and default_assignee are member ids from `member list_workspace`."""
+for secret, 2 for public. project_lead and default_assignee take a member's id, display name, email or full name
+(`member list_workspace`)."""
 
 Tool(
     "project",

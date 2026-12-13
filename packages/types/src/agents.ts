@@ -171,6 +171,8 @@ export type TAgentPanelInboxEntry = {
   from_session: TAgentSessionRef | null;
   /** Sent to the bot's queue, and taken by this session. */
   queue: boolean;
+  /** False when a guest or an outsider wrote it, so no transport pushed it; null before PLANE-262. */
+  wakes: boolean | null;
   at: string;
   acked_at: string | null;
 };

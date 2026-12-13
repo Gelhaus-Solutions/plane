@@ -19,6 +19,9 @@ compiles it into a Django `Q` over `Issue` (`compiler.py`). `backend.py` applies
 | Public API `GET /api/v1/workspaces/<slug>/work-items/count/` | `?pql=...&group_by=...&sub_group_by=...` |
 | App work item lists: project, cycle, module, archived, workspace views, profile | `?pql=...`, through `PQLFilterBackend`; combines with `filters` by AND |
 
+The public API lists and the count take `pql` up to four times: each query is parsed on its own and they combine with
+AND, so one cannot close another's parentheses.
+
 A query that does not parse or compile returns 400:
 
 ```json
@@ -73,7 +76,7 @@ Values:
 - Dates: `today()`, `now()`, `startOfDay()`, `endOfDay()`, `startOfWeek()`, `endOfWeek()`, `startOfMonth()`,
   `endOfMonth()`, `startOfYear()`, `endOfYear()`, `daysAgo(n)`, `daysFromNow(n)`, `weeksAgo(n)`,
   `weeksFromNow(n)`, `monthsAgo(n)`, `monthsFromNow(n)`. No date arithmetic (`today() - 7`).
-- Users: `currentUser()`, `membersOf("project:<project id>")`, `workspaceMembers()`.
+- Users: `currentUser()`, `membersOf("project:<project id>")` (one of your projects), `workspaceMembers()`.
 - Agent sessions: `currentSession()`, the caller's own session when it uses a session token.
 - Cycles: `activeCycle()`, `completedCycles()`, `upcomingCycles()`.
 - State groups: `openStates()` (backlog, unstarted, started), `closedStates()` (completed, cancelled),
@@ -85,7 +88,10 @@ Conditions on their own:
   `hasStartAndDueDates()`, `isDraft()`, `isArchived()`, `isIntake()`.
 - Relations, given a key such as `"WEB-5"` or an id: `childOf()` (its sub-items), `parentOf()` (its parent),
   `linkedTo()` (relates to, both directions), `blockedBy()` (items it blocks), `blocks()` (items blocking it),
-  `duplicateOf()` (both directions). Only items in projects the user belongs to resolve.
+  `duplicateOf()` (both directions). `related("<type>", "WEB-5")` takes any relation type as the relation picker
+  names it, read from the matched item: `blocked_by`, `blocking`, `relates_to`, `duplicate`, `start_before`,
+  `start_after`, `finish_before`, `finish_after`, `implemented_by`, `implements`; `related("blocked_by", "WEB-5")`
+  is `blockedBy("WEB-5")`. Only items in projects the user belongs to resolve.
 
 ## Semantics
 

@@ -5,8 +5,9 @@
 from rest_framework import filters
 from rest_framework.exceptions import ValidationError
 
-from .compiler import PQLContext, compile_pql
+from .compiler import PQLContext, compile_node, compile_pql
 from .errors import PQLError
+from .parser import parse_all
 
 
 class PQLQueryError(ValidationError):
@@ -18,12 +19,22 @@ class PQLQueryError(ValidationError):
 
 
 def apply_pql(queryset, text, context):
-    """Filter a work item queryset by a PQL query; a bad query raises a 400 with its position."""
+    """Filter a work item queryset by a PQL query, or by a list of them: each is parsed on its own and they combine
+    with AND. A bad query raises a 400 with its position."""
     try:
-        q = compile_pql(text, context)
+        if isinstance(text, str):
+            q = compile_pql(text, context)
+        else:
+            node = parse_all(text)
+            q = None if node is None else compile_node(node, context)
     except PQLError as error:
         raise PQLQueryError(error)
     return queryset if q is None else queryset.filter(q)
+
+
+def pql_params(request):
+    """Every ``pql`` the request gives, in order; a list wants them all, ANDed."""
+    return [text for text in request.GET.getlist("pql") if text.strip()]
 
 
 class PQLFilterBackend(filters.BaseFilterBackend):

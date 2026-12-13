@@ -135,6 +135,13 @@
       "title": "Epics are off in this project",
       "description": "Turn them on in the project's Features; the epics are still there.",
       "action": "Open Features"
+    },
+    "convert": {
+      "to_epic": "Convert to epic",
+      "to_work_item": "Convert to work item",
+      "now_epic": "Now an epic",
+      "now_work_item": "Now a work item",
+      "failed": "Could not convert"
     }
   }
 }

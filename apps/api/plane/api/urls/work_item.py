@@ -6,6 +6,7 @@ from django.urls import path
 
 from plane.api.views import (
     IssueListCreateAPIEndpoint,
+    WorkItemBulkAPIEndpoint,
     IssueDetailAPIEndpoint,
     IssueLinkListCreateAPIEndpoint,
     IssueLinkDetailAPIEndpoint,
@@ -21,6 +22,9 @@ from plane.api.views import (
     ArchivedWorkItemListAPIEndpoint,
     WorkItemCountAPIEndpoint,
     WorkspaceWorkItemListAPIEndpoint,
+    WorkItemBriefAPIEndpoint,
+    WorkspaceWorkItemChangesAPIEndpoint,
+    ProjectWorkItemChangesAPIEndpoint,
 )
 
 # Deprecated url patterns
@@ -135,6 +139,11 @@ new_url_patterns = [
         name="work-item-list",
     ),
     path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/bulk/",
+        WorkItemBulkAPIEndpoint.as_view(http_method_names=["post"]),
+        name="work-item-bulk",
+    ),
+    path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:pk>/",
         IssueDetailAPIEndpoint.as_view(http_method_names=["get", "patch", "delete"]),
         name="work-item-detail",
@@ -183,6 +192,21 @@ new_url_patterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:issue_id>/relations/",
         IssueRelationListCreateAPIEndpoint.as_view(http_method_names=["get", "post"]),
         name="work-item-relation-list",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/<uuid:issue_id>/brief/",
+        WorkItemBriefAPIEndpoint.as_view(http_method_names=["get"]),
+        name="work-item-brief",
+    ),
+    path(
+        "workspaces/<str:slug>/work-items/changes/",
+        WorkspaceWorkItemChangesAPIEndpoint.as_view(http_method_names=["get"]),
+        name="work-item-changes-workspace",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/work-items/changes/",
+        ProjectWorkItemChangesAPIEndpoint.as_view(http_method_names=["get"]),
+        name="work-item-changes-project",
     ),
 ]
 

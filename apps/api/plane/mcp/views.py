@@ -18,7 +18,14 @@ from plane.mcp.dispatch import Context
 from plane.mcp.tools import ToolError
 
 
-class BearerKeyAuthentication(APIKeyAuthentication):
+class MCPKeyAuthentication(APIKeyAuthentication):
+    """Every MCP message is a POST, reads too; a read-only token's writes are refused by the API calls the tools
+    make with it."""
+
+    refuse_writes = False
+
+
+class BearerKeyAuthentication(MCPKeyAuthentication):
     """The same API tokens, sent as ``Authorization: Bearer``, which is what MCP clients send."""
 
     def get_api_token(self, request):
@@ -53,7 +60,7 @@ def resolve_workspace(request):
 
 
 class MCPEndpoint(APIView):
-    authentication_classes = [BearerKeyAuthentication, APIKeyAuthentication]
+    authentication_classes = [BearerKeyAuthentication, MCPKeyAuthentication]
     permission_classes = [IsAuthenticated]
     # Every tool runs as public API calls, which are throttled per key on their own
     throttle_classes = []

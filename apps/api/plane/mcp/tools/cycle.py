@@ -7,8 +7,8 @@
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from plane.mcp.tools import Tool, ToolError, api, integer, keep, paging, split_ids, text
-from plane.mcp.tools.workitem import PQL_HELP
+from plane.mcp.tools import Tool, ToolError, api, api_fields, integer, keep, paging, split_ids, text
+from plane.mcp.tools.workitem import ON_REQUEST, PQL_HELP
 
 CYCLE_STATUSES = ("current", "upcoming", "completed", "draft", "incomplete")
 CYCLE_FIELDS = (
@@ -45,13 +45,19 @@ def _changes(args, fields):
     return body
 
 
+def _quoted(value):
+    """A PQL string literal holding ``value`` exactly."""
+    return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _list_workitems(ctx, args, field, ident):
-    """Through the work item list, so the caller's PQL, ordering and paging work as they do there."""
-    pql = f'{field} = "{ident}"'
+    """Through the work item list, so the caller's PQL, ordering and paging work as they do there. The cycle or module
+    and the caller's PQL go as two queries, which the list parses apart and ANDs, so the caller's cannot widen it."""
+    pql = [f"{field} = {_quoted(ident)}"]
     if args.get("pql"):
-        pql += f" AND ({args['pql']})"
+        pql.append(args["pql"])
     query = {**keep(args, WORKITEM_QUERY), **paging(args), "pql": pql}
-    return api(ctx, "GET", _project(ctx, args, "work-items/"), query)
+    return api_fields(ctx, _project(ctx, args, "work-items/"), query, ON_REQUEST)
 
 
 def _manage(ctx, args, path):
@@ -138,7 +144,8 @@ Actions:
   unarchive (project_id, cycle_id).
 
 status filters active cycles: current, upcoming, completed, draft, incomplete; it is ignored when archived is true.
-Dates are ISO 8601 (YYYY-MM-DD). owned_by is a member id. Cycles must be enabled for the project
+Dates are ISO 8601 (YYYY-MM-DD). cycle_id and new_cycle_id take a cycle's id or name, owned_by a member's id or name,
+add_ids and remove_ids work item ids or keys (ENG-42). Cycles must be enabled for the project
 (`project update_features`). pql: {PQL_HELP}""",
     {
         "add_ids": text(),
@@ -239,8 +246,9 @@ Actions:
   archive (project_id, module_id) -- only a completed or cancelled module can be archived;
   unarchive (project_id, module_id).
 
-status is one of: backlog, planned, in-progress, paused, completed, cancelled. Dates are ISO 8601 (YYYY-MM-DD). lead
-is a member id; members is one member id or several separated by commas. Modules must be enabled for the project
+status is one of: backlog, planned, in-progress, paused, completed, cancelled. Dates are ISO 8601 (YYYY-MM-DD).
+module_id takes a module's id or name; lead a member's id or name; members one member or several separated by
+commas; add_ids and remove_ids work item ids or keys (ENG-42). Modules must be enabled for the project
 (`project update_features`). pql: {PQL_HELP}""",
     {
         "add_ids": text(),

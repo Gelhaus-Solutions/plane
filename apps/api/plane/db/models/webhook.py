@@ -7,7 +7,7 @@ from uuid import uuid4
 from urllib.parse import urlparse
 
 # Django imports
-from django.db import models
+from django.db import connection, models
 from django.core.exceptions import ValidationError
 
 # Module imports
@@ -107,3 +107,38 @@ class ProjectWebhook(ProjectBaseModel):
         verbose_name_plural = "Project Webhooks"
         db_table = "project_webhooks"
         ordering = ("-created_at",)
+
+
+class WebhookSequence(models.Model):
+    """Per-object delivery counter: the last sequence number sent for one object.
+
+    A consumer that sees 4 then 6 for the same object has missed a delivery, and one that sees 6 after 7 can drop it.
+    """
+
+    workspace = models.ForeignKey("db.Workspace", on_delete=models.CASCADE, related_name="webhook_sequences")
+    model_name = models.CharField(max_length=50)
+    object_id = models.UUIDField()
+    value = models.BigIntegerField(default=0)
+
+    class Meta:
+        db_table = "webhook_sequences"
+        verbose_name = "Webhook Sequence"
+        verbose_name_plural = "Webhook Sequences"
+        constraints = [
+            models.UniqueConstraint(fields=["model_name", "object_id"], name="webhook_sequence_unique_object"),
+        ]
+
+    def __str__(self):
+        return f"{self.model_name} {self.object_id} {self.value}"
+
+    @classmethod
+    def next_value(cls, workspace_id, model_name, object_id):
+        """Take the next number for the object. One atomic upsert, so concurrent writers never share a number."""
+        table = connection.ops.quote_name(cls._meta.db_table)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"INSERT INTO {table} (workspace_id, model_name, object_id, value) VALUES (%s, %s, %s, 1) "
+                f"ON CONFLICT (model_name, object_id) DO UPDATE SET value = {table}.value + 1 RETURNING value",
+                [workspace_id, model_name, object_id],
+            )
+            return cursor.fetchone()[0]

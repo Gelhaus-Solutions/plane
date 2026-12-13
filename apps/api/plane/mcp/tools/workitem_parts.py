@@ -335,3 +335,28 @@ Get attachment_id from the list action.""",
         ),
     },
 )
+
+
+# --------------------------------------------------------------------- brief
+
+
+def brief(ctx, args):
+    return api(ctx, "GET", _item(ctx, args, "brief/"), keep(args, ("detail",)))
+
+
+Tool(
+    "workitem_brief",
+    """One work item with what you need to start on it, in one call: state, people, labels, description, parent,
+relations, sub-items, the latest comments, links, and where agents stand (claim and plan, agents on it, open questions,
+recent agent activity).
+
+detail is concise (the default: five comments, long texts cut, sub-items counted) or detailed.
+workitem_id takes a key such as ENG-42.""",
+    {
+        "project_id": text(),
+        "workitem_id": text(),
+        "detail": {"default": "concise", "enum": ["concise", "detailed"], "type": "string"},
+    },
+    {"read": (("project_id", "workitem_id"), brief)},
+    action_param=False,
+)

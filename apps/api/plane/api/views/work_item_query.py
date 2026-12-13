@@ -26,7 +26,7 @@ from plane.utils.openapi import (
     PQL_PARAMETER,
 )
 from plane.utils.order_queryset import ISSUE_ORDER_BY_ALLOWLIST, sanitize_order_by
-from plane.utils.pql.backend import apply_pql
+from plane.utils.pql.backend import apply_pql, pql_params
 from plane.utils.pql.compiler import PQLContext
 
 from .base import BaseAPIView
@@ -59,7 +59,7 @@ def _list_queryset(queryset):
 
 class _WorkItemListMixin:
     def list_response(self, request, slug, queryset):
-        pql = request.GET.get("pql")
+        pql = pql_params(request)
         if pql:
             queryset = apply_pql(queryset, pql, PQLContext.for_request(request, slug))
         order_by = sanitize_order_by(
@@ -237,7 +237,7 @@ class WorkItemCountAPIEndpoint(BaseAPIView):
         project_id = request.GET.get("project_id")
         if project_id:
             queryset = queryset.filter(project_id=project_id)
-        pql = request.GET.get("pql")
+        pql = pql_params(request)
         if pql:
             queryset = apply_pql(queryset, pql, PQLContext.for_request(request, slug))
 

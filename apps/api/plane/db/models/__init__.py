@@ -75,7 +75,7 @@ from .property import (
     WorkItemPropertyValue,
 )
 from .view import IssueView
-from .webhook import Webhook, WebhookLog
+from .webhook import Webhook, WebhookLog, WebhookSequence
 from .workspace import (
     Workspace,
     WorkspaceBaseModel,
@@ -105,3 +105,5 @@ from .sticky import Sticky
 from .description import Description, DescriptionVersion
 
 from .dashboard import Dashboard, DashboardFavorite, DashboardWidget
+
+from .audit import AUDIT_RETENTION_DAYS, AuditEvent, AuditEventImmutable

@@ -10,11 +10,11 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from plane.app.permissions import ProjectEntityPermission, WorkspaceUserPermission
-from plane.db.models import AgentSession, Issue, Workspace, WorkspaceMember
+from plane.db.models import AgentSession, Workspace, WorkspaceMember
 from plane.utils import agent_assignments, agent_inbox, agent_sessions, agent_steering
 from plane.utils.agent_sessions import ClaimConflict, SessionError, claim_progress, session_data, sessions_in
 
-from .agent_steering import failure
+from .agent_steering import failure, work_item
 from .base import BaseAPIView
 
 PAGE_SIZE = 100
@@ -127,7 +127,7 @@ class WorkItemClaimAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _issue(self, slug, project_id, issue_id):
-        return Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        return work_item(self.request, slug, project_id, issue_id)
 
     def get(self, request, slug, project_id, issue_id):
         issue = self._issue(slug, project_id, issue_id)
@@ -203,6 +203,10 @@ def message_data(message):
             {"id": str(message.from_session_id), "name": message.from_session.name} if message.from_session_id else None
         ),
         "body": message.body,
+        # who wrote what the message carries: agent, human, external, or null when Plane did (E34)
+        "provenance": (message.data or {}).get("provenance"),
+        # whether a transport may push it into the session (PLANE-262); null when delivered before the rule
+        "wakes": (message.data or {}).get("wakes"),
         "data": message.data,
         "created_at": message.created_at,
         "acked_at": message.acked_at,
@@ -216,8 +220,15 @@ def _whole_number(value, default=0):
         return default
 
 
+def _flag(value):
+    """True, False, or None when the query parameter is absent or neither."""
+    value = (value or "").lower()
+    return True if value in ("1", "true") else False if value in ("0", "false") else None
+
+
 class AgentSessionInboxAPIEndpoint(BaseAPIView):
-    """What Plane has for a session, oldest first, after a cursor (D18). Reading is also a sign of life."""
+    """What Plane has for a session, oldest first, after a cursor (D18). Reading is also a sign of life. A transport
+    passes ``wakes=true`` to see only what it may push (PLANE-262)."""
 
     permission_classes = [WorkspaceUserPermission]
 
@@ -234,6 +245,7 @@ class AgentSessionInboxAPIEndpoint(BaseAPIView):
             after=_whole_number(request.GET.get("after")),
             limit=_whole_number(request.GET.get("limit"), agent_inbox.PAGE_SIZE),
             include_acked=request.GET.get("include_acked", "").lower() in ("1", "true"),
+            wakes=_flag(request.GET.get("wakes")),
         )
         return Response(
             {"results": [message_data(m) for m in messages], "cursor": cursor, "has_more": has_more},
@@ -275,7 +287,7 @@ class WorkItemAgentsAPIEndpoint(BaseAPIView):
     permission_classes = [ProjectEntityPermission]
 
     def _issue(self, slug, project_id, issue_id):
-        return Issue.issue_objects.get(workspace__slug=slug, project_id=project_id, pk=issue_id)
+        return work_item(self.request, slug, project_id, issue_id)
 
     def _listing(self, issue):
         return {"agents": [agent_assignments.row_data(row, state) for row, state in agent_assignments.rows_for(issue)]}

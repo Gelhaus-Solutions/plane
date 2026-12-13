@@ -5,9 +5,12 @@
 """What three weeks of session logs showed agents tripping over (PLANE-299): argument names they guess, work
 items and projects named by key, PQL mistakes, filing the same item twice, one call per item, new projects."""
 
-import pytest
+from datetime import timedelta
 
-from plane.db.models import Issue, IssueComment, Label, Project, ProjectMember, State
+import pytest
+from django.utils import timezone
+
+from plane.db.models import Issue, IssueComment, Label, Module, Project, ProjectMember, State
 from plane.mcp.tools import corrected_pql
 from plane.tests.contract.api.test_mcp import bot, bot_client, project, tool  # noqa: F401
 
@@ -51,6 +54,65 @@ class TestNames:
         assert error and message.startswith("Plane answered 404")
         error, message = tool(bot_client, "workitem", action="list", project_id="NOPE")
         assert error and "No project with the identifier or name 'NOPE'" in message
+
+    @pytest.mark.django_db
+    def test_members_labels_cycles_and_modules_by_name(self, bot_client, project, create_user):  # noqa: F811
+        Project.objects.filter(pk=project.pk).update(cycle_view=True, module_view=True)
+        bug = Label.objects.create(project=project, name="Bug", color="#f00")
+        here = {"project_id": str(project.id)}
+
+        item = make_item(bot_client, project, assignees=["test@plane.so"], labels=["bug"])
+        assert item["assignees"] == [str(create_user.id)] and item["labels"] == [str(bug.id)]
+        error, updated = tool(
+            bot_client, "workitem", action="manage_assignee", workitem_id="AGT-1", remove_user_id="Test User"
+        )
+        assert not error and updated["assignees"] == []
+        error, updated = tool(bot_client, "workitem", action="manage_label", workitem_id="AGT-1", add_label_id="BUG")
+        assert not error and updated["labels"] == [str(bug.id)]
+
+        today = timezone.now().date()
+        error, cycle = tool(
+            bot_client,
+            "cycle",
+            action="create",
+            name="Sprint 1",
+            start_date=str(today - timedelta(days=1)),
+            end_date=str(today + timedelta(days=7)),
+            **here,
+        )
+        assert not error, cycle
+        error, managed = tool(
+            bot_client, "cycle", action="manage_workitems", cycle_id="sprint 1", add_ids="AGT-1", **here
+        )
+        assert not error and managed == {"added": [item["id"]], "removed": []}
+        error, inside = tool(bot_client, "cycle", action="list_workitems", cycle_id="Sprint 1", **here)
+        assert not error and [r["id"] for r in inside["results"]] == [item["id"]]
+
+        error, module = tool(
+            bot_client, "module", action="create", name="Search", lead="Test User", members="test@plane.so", **here
+        )
+        assert not error and Module.objects.get(pk=module["id"]).lead_id == create_user.id
+        error, managed = tool(
+            bot_client, "module", action="manage_workitems", module_id="search", add_ids="agt-1", **here
+        )
+        assert not error and managed == {"added": [item["id"]], "removed": []}
+
+    @pytest.mark.django_db
+    def test_a_name_that_matches_nothing_says_what_there_is(self, bot_client, project):  # noqa: F811
+        Project.objects.filter(pk=project.pk).update(cycle_view=True)
+        Label.objects.create(project=project, name="Bug", color="#f00")
+        here = {"project_id": str(project.id)}
+        error, message = tool(bot_client, "workitem", action="create", name="x", assignees=["Nobody"], **here)
+        assert error and "No member named 'Nobody'" in message
+        error, message = tool(bot_client, "workitem", action="create", name="x", labels=["feature"], **here)
+        assert error and "No label named 'feature' in this project; its labels: Bug" in message
+        error, message = tool(bot_client, "cycle", action="retrieve", cycle_id="Sprint 9", **here)
+        assert error and "No cycle named 'Sprint 9' in this project; its cycles: none" in message
+        error, message = tool(
+            bot_client, "cycle", action="manage_workitems", cycle_id=str(project.id), add_ids="x", **here
+        )
+        assert error and "'x' is neither a work item id nor a key" in message
+        assert not Issue.objects.filter(project=project).exists()
 
 
 @pytest.mark.contract

@@ -27,8 +27,10 @@ from plane.db.models import (
     User,
     EstimatePoint,
 )
+from plane.utils.provenance import resolver
 from plane.utils.priorities import LEVELS, find_priority
 from plane.utils.content_validator import (
+    escaped_html_error,
     validate_html_content,
     validate_binary_data,
 )
@@ -67,6 +69,8 @@ class IssueSerializer(BaseSerializer):
     type_id = serializers.PrimaryKeyRelatedField(
         source="type", queryset=IssueType.objects.all(), required=False, allow_null=True
     )
+    # the description as plain text, only when ?fields= names it
+    description_stripped = serializers.CharField(read_only=True, allow_null=True)
 
     class Meta:
         model = Issue
@@ -83,7 +87,11 @@ class IssueSerializer(BaseSerializer):
             "archived_at",
             "sequence_id",
         ]
-        exclude = ["description_json", "description_stripped"]
+        exclude = ["description_json"]
+
+    def __init__(self, *args, **kwargs):
+        self._plain_description = "description_stripped" in (kwargs.get("fields") or [])
+        super().__init__(*args, **kwargs)
 
     def _workspace_id(self):
         if self.instance is not None and getattr(self.instance, "workspace_id", None):
@@ -110,6 +118,8 @@ class IssueSerializer(BaseSerializer):
         # is_draft is set when a work item is created, not changed afterwards.
         if self.instance is not None:
             fields["is_draft"].read_only = True
+        if not getattr(self, "_plain_description", False):
+            fields.pop("description_stripped")
         return fields
 
     def validate(self, data):
@@ -119,6 +129,10 @@ class IssueSerializer(BaseSerializer):
             and data.get("start_date", None) > data.get("target_date", None)
         ):
             raise serializers.ValidationError("Start date cannot exceed target date")
+
+        escaped = escaped_html_error("description_html", data.get("description_html"))
+        if escaped:
+            raise serializers.ValidationError({"description_html": escaped})
 
         try:
             if data.get("description_html", None) is not None:
@@ -370,6 +384,9 @@ class IssueSerializer(BaseSerializer):
                 data["labels"] = [
                     str(label) for label in IssueLabel.objects.filter(issue=instance).values_list("label_id", flat=True)
                 ]
+        # who last wrote the description: human, agent or external (E34); one work item at a time, not in lists
+        if "description_html" in self.fields and self.parent is None:
+            data["description_provenance"] = resolver(self.context).of_description(instance)
 
         return data
 
@@ -773,6 +790,19 @@ class IssueCommentCreateSerializer(BaseSerializer):
             "edited_at",
         ]
 
+    def validate(self, data):
+        # the same rules as a description: escaped markup is refused, the rest sanitized
+        escaped = escaped_html_error("comment_html", data.get("comment_html"))
+        if escaped:
+            raise serializers.ValidationError({"comment_html": escaped})
+        if data.get("comment_html"):
+            is_valid, error_msg, sanitized_html = validate_html_content(data["comment_html"])
+            if not is_valid:
+                raise serializers.ValidationError({"comment_html": "HTML content is not valid"})
+            if sanitized_html is not None:
+                data["comment_html"] = sanitized_html
+        return data
+
 
 class IssueCommentSerializer(BaseSerializer):
     """
@@ -783,6 +813,11 @@ class IssueCommentSerializer(BaseSerializer):
     """
 
     is_member = serializers.BooleanField(read_only=True)
+    # human, agent or external (E34)
+    provenance = serializers.SerializerMethodField()
+
+    def get_provenance(self, obj):
+        return resolver(self.context).of_comment(obj)
 
     class Meta:
         model = IssueComment
