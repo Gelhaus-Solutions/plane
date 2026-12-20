@@ -25,10 +25,16 @@ from plane.db.models import (
     ProjectMember,
 )
 from django.db.models import Subquery
+from plane.utils.issue_visibility import hidden_issue_ids
 
 # Third Party imports
 from celery import shared_task
 from bs4 import BeautifulSoup
+
+
+def names_any(activity, ids):
+    """Whether the history entry names one of ``ids``."""
+    return activity.get("old_identifier") in ids or activity.get("new_identifier") in ids
 
 
 # =========== Issue Description Html Parsing and notification Functions ======================
@@ -309,7 +315,18 @@ def notifications(
 
             issue_subscribers = list(set(issue_subscribers) - {uuid.UUID(actor_id)})
 
+            # The work items the entries name: a relation's other end, an old or new parent
+            named_ids = [
+                a.get(field)
+                for a in issue_activities_created
+                for field in ("old_identifier", "new_identifier")
+                if a.get(field)
+            ]
+
             for subscriber in issue_subscribers:
+                # No notice or mail names a work item its receiver may not view
+                hidden_ids = hidden_issue_ids(subscriber, named_ids)
+
                 if issue.created_by_id and issue.created_by_id == subscriber:
                     sender = "in_app:issue_activities:created"
                 elif subscriber in issue_assignees and issue.created_by_id not in issue_assignees:
@@ -322,6 +339,9 @@ def notifications(
                 for issue_activity in issue_activities_created:
                     # If activity done in blocking then blocked by email should not go
                     if issue_activity.get("issue_detail").get("id") != issue_id:
+                        continue
+
+                    if names_any(issue_activity, hidden_ids):
                         continue
 
                     # Do not send notification for description update
@@ -466,7 +486,10 @@ def notifications(
             for mention_id in comment_mentions:
                 if mention_id != actor_id:
                     preference = UserNotificationPreference.objects.get(user_id=mention_id)
+                    hidden_ids = hidden_issue_ids(mention_id, named_ids)
                     for issue_activity in issue_activities_created:
+                        if names_any(issue_activity, hidden_ids):
+                            continue
                         notification = create_mention_notification(
                             project=project,
                             issue=issue,
@@ -574,7 +597,7 @@ def notifications(
                             bulk_email_logs.append(
                                 EmailNotificationLog(
                                     triggered_by_id=actor_id,
-                                    receiver_id=subscriber,
+                                    receiver_id=mention_id,
                                     entity_identifier=issue_id,
                                     entity_name="issue",
                                     data={
@@ -609,7 +632,10 @@ def notifications(
                                 )
                             )
                     else:
+                        hidden_ids = hidden_issue_ids(mention_id, named_ids)
                         for issue_activity in issue_activities_created:
+                            if names_any(issue_activity, hidden_ids):
+                                continue
                             notification = create_mention_notification(
                                 project=project,
                                 issue=issue,
@@ -623,7 +649,7 @@ def notifications(
                                 bulk_email_logs.append(
                                     EmailNotificationLog(
                                         triggered_by_id=actor_id,
-                                        receiver_id=subscriber,
+                                        receiver_id=mention_id,
                                         entity_identifier=issue_id,
                                         entity_name="issue",
                                         data={

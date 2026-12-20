@@ -6,10 +6,11 @@
 from django.utils import timezone
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, models
 
 # Third Party imports
 from rest_framework import serializers
+from crum import get_current_user
 
 # Module imports
 from .base import BaseSerializer, DynamicBaseSerializer
@@ -47,6 +48,7 @@ from plane.db.models import (
 )
 from plane.utils import agent_assignments
 from plane.utils.agent_sessions import session_lite
+from plane.utils.issue_visibility import hidden_issue_ids
 from plane.utils.provenance import resolver
 from plane.utils.content_validator import (
     validate_html_content,
@@ -418,7 +420,24 @@ class IssueLabelSerializer(BaseSerializer):
         read_only_fields = ["workspace", "project"]
 
 
+class ReadableRelationListSerializer(serializers.ListSerializer):
+    """Leaves out the relations whose named work item (``child.named_end``) the reader may not view. The reader is
+    the request's user, also where an expansion builds the serializer without a context; with none, nothing is
+    listed."""
+
+    def to_representation(self, data):
+        rows = list(data.all() if isinstance(data, models.Manager) else data)
+        request = self.context.get("request")
+        user = request.user if request else get_current_user()
+        if not rows or user is None or user.is_anonymous:
+            return []
+        end = f"{self.child.named_end}_id"
+        hidden = hidden_issue_ids(user, [getattr(row, end) for row in rows])
+        return super().to_representation([row for row in rows if str(getattr(row, end)) not in hidden])
+
+
 class IssueRelationSerializer(BaseSerializer):
+    named_end = "related_issue"
     id = serializers.UUIDField(source="related_issue.id", read_only=True)
     project_id = serializers.PrimaryKeyRelatedField(source="related_issue.project_id", read_only=True)
     sequence_id = serializers.IntegerField(source="related_issue.sequence_id", read_only=True)
@@ -434,6 +453,7 @@ class IssueRelationSerializer(BaseSerializer):
 
     class Meta:
         model = IssueRelation
+        list_serializer_class = ReadableRelationListSerializer
         fields = [
             "id",
             "project_id",
@@ -459,6 +479,7 @@ class IssueRelationSerializer(BaseSerializer):
 
 
 class RelatedIssueSerializer(BaseSerializer):
+    named_end = "issue"
     id = serializers.UUIDField(source="issue.id", read_only=True)
     project_id = serializers.PrimaryKeyRelatedField(source="issue.project_id", read_only=True)
     sequence_id = serializers.IntegerField(source="issue.sequence_id", read_only=True)
@@ -474,6 +495,7 @@ class RelatedIssueSerializer(BaseSerializer):
 
     class Meta:
         model = IssueRelation
+        list_serializer_class = ReadableRelationListSerializer
         fields = [
             "id",
             "project_id",

@@ -4,6 +4,6 @@
 # A merge conflict here means another PR added a migration to the same app first:
 # merge preview, delete your migration, and run makemigrations again.
 
-db: 0141_webhook_sequences
+db: 0142_relation_removal_identifier
 
 license: 0008_drop_instance_metrics_task

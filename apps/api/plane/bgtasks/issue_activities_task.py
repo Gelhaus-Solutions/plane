@@ -1468,7 +1468,7 @@ def delete_issue_relation_activity(
             project_id=project_id,
             workspace_id=workspace_id,
             comment=f"deleted {requested_data.get('relation_type')} relation",
-            old_identifier=requested_data.get("related_issue"),
+            old_identifier=issue_id,
             epoch=epoch,
         )
     )
