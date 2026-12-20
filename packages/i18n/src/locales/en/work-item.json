@@ -501,7 +501,16 @@
     "latest": "Latest",
     "all_activity": "All activity",
     "mention": "Mention",
-    "show_sub_items": "Show sub-items"
+    "show_sub_items": "Show sub-items",
+    "add_sub_item": "Add sub-item",
+    "sub_item_title": "Sub-item title",
+    "new_sub_items": "New sub-items, one per line",
+    "composer_add": "add and keep typing",
+    "composer_paste": "paste a list to add several",
+    "composer_create_all": "create all",
+    "composer_count": "{count, plural, one {# sub-item} other {# sub-items}}",
+    "sub_items_done": "{done} of {total} sub-items done",
+    "sub_items_create_failed": "{count, plural, one {# sub-item was not created.} other {# sub-items were not created.}}"
   },
   "work_items_list": {
     "id": "ID",

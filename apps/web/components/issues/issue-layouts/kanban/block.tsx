@@ -11,13 +11,7 @@ import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-d
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 // plane helpers
-import {
-  CalendarOutline,
-  EpicOutline,
-  MoreHorizontalOutline,
-  ParentOutline,
-  SubWorkItemsOutline,
-} from "@makeplane/propel/icons";
+import { CalendarOutline, EpicOutline, MoreHorizontalOutline, ParentOutline } from "@makeplane/propel/icons";
 import { useTranslation } from "@plane/i18n";
 import { useOutsideClickDetector } from "@plane/hooks";
 // types
@@ -35,6 +29,7 @@ import { HIGHLIGHT_CLASS, getIssueBlockId } from "@/components/issues/issue-layo
 import { AssigneeSelect } from "@/components/dropdowns/assignee/assignee-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
+import { WorkItemSubItemsProgress } from "@/components/issues/sub-items-progress";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
@@ -225,12 +220,7 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
               <span className="truncate">{parent.name}</span>
             </span>
           )}
-          {subIssuesCount > 0 && on("sub_issue_count") && (
-            <span className="flex shrink-0 items-center gap-1 text-[11.5px] text-secondary tabular-nums">
-              <SubWorkItemsOutline className="size-3" aria-hidden="true" />
-              {subIssuesCount}
-            </span>
-          )}
+          {subIssuesCount > 0 && on("sub_issue_count") && <WorkItemSubItemsProgress issue={issue} isEpic={isEpic} />}
           <span className="flex-1" />
           {dueDate && on("due_date") && (
             <span

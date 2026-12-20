@@ -501,7 +501,16 @@
     "latest": "Neueste",
     "all_activity": "Alle Aktivitäten",
     "mention": "Erwähnen",
-    "show_sub_items": "Unterelemente anzeigen"
+    "show_sub_items": "Unterelemente anzeigen",
+    "add_sub_item": "Unterelement hinzufügen",
+    "sub_item_title": "Titel des Unterelements",
+    "new_sub_items": "Neue Unterelemente, eines pro Zeile",
+    "composer_add": "hinzufügen und weiterschreiben",
+    "composer_paste": "eine Liste einfügen, um mehrere hinzuzufügen",
+    "composer_create_all": "alle anlegen",
+    "composer_count": "{count, plural, one {# Unterelement} other {# Unterelemente}}",
+    "sub_items_done": "{done} von {total} Unterelementen erledigt",
+    "sub_items_create_failed": "{count, plural, one {# Unterelement wurde nicht angelegt.} other {# Unterelemente wurden nicht angelegt.}}"
   },
   "work_items_list": {
     "id": "ID",

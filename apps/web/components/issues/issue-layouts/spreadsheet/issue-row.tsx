@@ -12,6 +12,7 @@ import { ChevronRightOutline, MoreHorizontalOutline } from "@makeplane/propel/ic
 import { SPREADSHEET_SELECT_GROUP } from "@plane/constants";
 // plane helpers
 import { useOutsideClickDetector } from "@plane/hooks";
+import { useTranslation } from "@plane/i18n";
 // types
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import type { IIssueDisplayProperties, TIssue } from "@plane/types";
@@ -23,6 +24,7 @@ import { cn, generateWorkItemLink } from "@plane/utils";
 import { MultipleSelectEntityAction } from "@/components/core/multiple-select";
 import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
+import { WorkItemSubItemsProgress } from "@/components/issues/sub-items-progress";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
@@ -94,6 +96,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
         placeholderChildren={
           <td
             colSpan={100}
+            aria-hidden="true"
             className="border-[0.5px] border-transparent border-b-subtle-1"
             style={{ height: "calc(2.75rem - 1px)" }}
           />
@@ -188,6 +191,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
   } = props;
   // states
   const [isMenuActive, setIsMenuActive] = useState(false);
+  const { t } = useTranslation();
   // refs
   const cellRef = useRef(null);
   const menuActionRef = useRef<HTMLButtonElement | null>(null);
@@ -265,6 +269,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
         id={`issue-${issueId}`}
         ref={cellRef}
         tabIndex={0}
+        aria-label={issueDetail.name}
         className="group/list-block relative left-0 z-10 max-w-lg overflow-y-clip bg-surface-1 md:sticky nth-last-2:[&_.clickable]:border-r-0"
       >
         <ControlLink
@@ -340,6 +345,8 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
                 {subIssuesCount > 0 && !isEpic && (
                   <button
                     type="button"
+                    aria-label={t("work_item_detail.show_sub_items")}
+                    aria-expanded={isExpanded}
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"
                     onClick={handleToggleExpand}
                   >
@@ -365,6 +372,10 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
                     </Tooltip>
                   </div>
                 </div>
+                {/* the ring sits by the title unless the sub-items column shows it */}
+                {subIssuesCount > 0 && !isEpic && !displayProperties?.sub_issue_count && (
+                  <WorkItemSubItemsProgress issue={issueDetail} className="pr-2" />
+                )}
               </div>
             </div>
           </Row>
@@ -387,6 +398,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
         <div className="flex items-center justify-center">
           {/* Revealed on row hover, while focused from the keyboard, and while its menu is open. */}
           <div
+            role="presentation"
             className={cn(
               "opacity-0 transition-opacity group-hover/spreadsheet-row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100",
               { "opacity-100": isMenuActive }

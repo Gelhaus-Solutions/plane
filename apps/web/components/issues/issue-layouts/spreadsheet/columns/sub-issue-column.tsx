@@ -12,6 +12,8 @@ import type { TIssue } from "@plane/types";
 // helpers
 import { Row } from "@plane/blocks/layout";
 import { cn } from "@plane/utils";
+// components
+import { WorkItemSubItemsProgress } from "@/components/issues/sub-items-progress";
 // hooks
 import { useAppRouter } from "@/hooks/use-app-router";
 
@@ -35,8 +37,6 @@ export const SpreadsheetSubIssueColumn = observer(function SpreadsheetSubIssueCo
     );
   };
 
-  const label = `${subIssueCount} sub-work item${subIssueCount !== 1 ? "s" : ""}`;
-
   return (
     <Row
       onClick={subIssueCount ? redirectToIssueDetail : () => {}}
@@ -47,7 +47,7 @@ export const SpreadsheetSubIssueColumn = observer(function SpreadsheetSubIssueCo
         }
       )}
     >
-      {isEpic ? null : label}
+      {isEpic ? null : <WorkItemSubItemsProgress issue={issue} />}
     </Row>
   );
 });

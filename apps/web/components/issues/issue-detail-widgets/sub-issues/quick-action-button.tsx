@@ -22,10 +22,12 @@ type Props = {
   customButton?: React.ReactElement;
   disabled?: boolean;
   issueServiceType: TIssueServiceType;
+  /** Creates new sub-items here (the inline composer) instead of in the create modal. */
+  onCreateNew?: () => void;
 };
 
 export const SubIssuesActionButton = observer(function SubIssuesActionButton(props: Props) {
-  const { issueId, customButton, disabled = false, issueServiceType } = props;
+  const { issueId, customButton, disabled = false, issueServiceType, onCreateNew } = props;
   // translation
   const { t } = useTranslation();
   // store hooks
@@ -46,19 +48,23 @@ export const SubIssuesActionButton = observer(function SubIssuesActionButton(pro
   const handleIssueCrudState = (
     key: "create" | "existing",
     _parentIssueId: string | null,
-    issue: TIssue | null = null
+    crudIssue: TIssue | null = null
   ) => {
     setIssueCrudOperationState({
       ...issueCrudOperationState,
       [key]: {
         toggle: !issueCrudOperationState[key].toggle,
         parentIssueId: _parentIssueId,
-        issue: issue,
+        issue: crudIssue,
       },
     });
   };
 
   const handleCreateNew = () => {
+    if (onCreateNew) {
+      onCreateNew();
+      return;
+    }
     handleIssueCrudState("create", issueId, null);
     toggleCreateIssueModal(true);
   };

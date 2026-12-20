@@ -10,7 +10,7 @@ import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
-import { ChevronRightOutline, ParentOutline, SubWorkItemsOutline } from "@makeplane/propel/icons";
+import { ChevronRightOutline, ParentOutline } from "@makeplane/propel/icons";
 // types
 import { setToast } from "@plane/blocks/toast";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
@@ -34,6 +34,7 @@ import { AssigneeSelect } from "@/components/dropdowns/assignee/assignee-select"
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
 import { IssuePropertyLabels } from "@/components/issues/issue-layouts/properties/labels";
+import { WorkItemSubItemsProgress } from "@/components/issues/sub-items-progress";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
@@ -61,6 +62,8 @@ interface IssueBlockProps {
   setIsCurrentBlockDragging: React.Dispatch<React.SetStateAction<boolean>>;
   canDrag: boolean;
   isEpic?: boolean;
+  /** The last of its parent's sub-items: its guide line stops at the row's middle. */
+  isLastSubItem?: boolean;
 }
 
 /** Keeps a click on a cell's picker from reaching the row's link */
@@ -87,6 +90,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
     setIsCurrentBlockDragging,
     canDrag,
     isEpic = false,
+    isLastSubItem = false,
   } = props;
   // ref
   const issueRef = useRef<HTMLDivElement | null>(null);
@@ -159,6 +163,8 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
   const canSelectIssues = canEditIssueProperties && !selectionHelpers.isSelectionDisabled;
 
   const marginLeft = `${spacingLeft}px`;
+  // the guide runs down from the parent's chevron (2A): a level-one parent's sits at the title's start
+  const guideLeft = (nestingLevel > 1 ? spacingLeft - 12 : 0) + 8;
   const stateDetails = issue.state_id ? getStateById(issue.state_id) : undefined;
   const isDone = stateDetails?.group === "completed";
   const parent = issue.parent_id ? getIssueById(issue.parent_id) : undefined;
@@ -263,7 +269,24 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
           </span>
         )}
         {/* title: nesting, state, title, sub-items, parent, row actions */}
-        <span className="flex min-w-0 items-center gap-2" style={isSubIssue ? { paddingLeft: marginLeft } : undefined}>
+        <span
+          className="relative flex min-w-0 items-center gap-2 self-stretch"
+          style={isSubIssue ? { paddingLeft: marginLeft } : undefined}
+        >
+          {isSubIssue && (
+            <>
+              <span
+                aria-hidden="true"
+                className={cn("absolute top-0 w-px bg-(--border-color-strong)", isLastSubItem ? "h-1/2" : "bottom-0")}
+                style={{ left: guideLeft }}
+              />
+              <span
+                aria-hidden="true"
+                className="absolute top-1/2 h-px bg-(--border-color-strong)"
+                style={{ left: guideLeft, width: Math.max(spacingLeft - guideLeft - 2, 0) }}
+              />
+            </>
+          )}
           {(subIssuesCount > 0 || isSubIssue) && (
             <span className="grid size-4 shrink-0 place-items-center">
               {subIssuesCount > 0 && !isEpic && (
@@ -297,10 +320,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
             </span>
           </Tooltip>
           {subIssuesCount > 0 && (displayProperties?.sub_issue_count ?? true) && (
-            <span className="flex shrink-0 items-center gap-1 text-[11.5px] text-secondary tabular-nums">
-              <SubWorkItemsOutline className="size-3" aria-hidden="true" />
-              {subIssuesCount}
-            </span>
+            <WorkItemSubItemsProgress issue={issue} isEpic={isEpic} />
           )}
           {parent && !isSubIssue && (
             <span className="hidden h-5 max-w-40 min-w-0 shrink items-center gap-[5px] rounded-[10px] bg-layer-2 px-[7px] text-[11.5px] text-secondary sm:flex">
