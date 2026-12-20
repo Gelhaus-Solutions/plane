@@ -136,7 +136,7 @@ export const InboxIssueMainContent = observer(function InboxIssueMainContent(pro
           disabled={!isEditable}
           value={issue.name}
           containerClassName="-ml-3 [&_textarea]:block [&_textarea]:px-3 [&_textarea]:text-h3-semibold"
-          readOnlyClassName="text-h3-semibold"
+          titleClassName="text-h3-semibold"
         />
 
         {loader === "issue-loading" || issue.description_html === undefined ? (

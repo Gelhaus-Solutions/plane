@@ -27,7 +27,7 @@ type LabelSelectWebProps = {
   /** Emits the next set of label ids. */
   onChange: (labelIds: string[]) => void;
   variant: SelectVariant;
-  /** value-agnostic e2e selector — forwarded to the block's trigger as data-testid */
+  /** value-agnostic e2e selector, forwarded to the block's trigger as data-testid */
   testId?: string;
   disabled?: boolean;
   placeholder?: string;
@@ -38,6 +38,8 @@ type LabelSelectWebProps = {
   tabIndex?: number;
   /** See the block's `maxChips` */
   maxChips?: number;
+  /** See the block's `showEmptyIcon` */
+  showEmptyIcon?: boolean;
 };
 
 const toOption = (label: IIssueLabel): LabelOption => ({ id: label.id, name: label.name, color: label.color });
@@ -64,6 +66,7 @@ export const LabelSelect = observer(function LabelSelect(props: LabelSelectWebPr
     testId,
     tabIndex,
     maxChips,
+    showEmptyIcon,
   } = props;
   // router params
   const { workspaceSlug } = useParams();
@@ -122,6 +125,7 @@ export const LabelSelect = observer(function LabelSelect(props: LabelSelectWebPr
       onChange={onChange}
       variant={variant}
       maxChips={maxChips}
+      showEmptyIcon={showEmptyIcon}
       testId={testId}
       disabled={disabled}
       placeholder={placeholder}
