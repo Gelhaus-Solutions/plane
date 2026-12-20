@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from plane.app.views.workspace.member import is_sole_admin_of_any_project
 from plane.db.models import Project, ProjectMember, ProjectUserProperty, User, Workspace, WorkspaceMember
 from plane.license.api.permissions import InstanceAdminPermission
+from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache_directly
 
 from .base import BaseAPIView
@@ -109,7 +110,7 @@ class InstanceUserWorkspaceEndpoint(BaseAPIView):
 
     def _active(self, pk, workspace_id):
         return (
-            WorkspaceMember.objects.select_related("workspace")
+            WorkspaceMember.objects.select_related("workspace", "member")
             .filter(member_id=pk, member__is_bot=False, workspace_id=workspace_id, is_active=True)
             .first()
         )
@@ -133,6 +134,13 @@ class InstanceUserWorkspaceEndpoint(BaseAPIView):
         else:
             member.role, member.is_active = role, True
             member.save(update_fields=["role", "is_active", "updated_at"])
+        record(
+            "workspace_member.added",
+            workspace_id=workspace.id,
+            target=member,
+            target_label=user.email,
+            after={"role": role},
+        )
         _forget_members(workspace)
         return Response(_workspace_row(member), status=status.HTTP_201_CREATED)
 
@@ -153,8 +161,17 @@ class InstanceUserWorkspaceEndpoint(BaseAPIView):
                 ProjectMember.objects.filter(workspace_id=member.workspace_id, member_id=member.member_id).update(
                     role=GUEST, updated_at=timezone.now()
                 )
-            member.role = role
+            previous_role, member.role = member.role, role
             member.save(update_fields=["role", "updated_at"])
+            if role != previous_role:
+                record(
+                    "workspace_member.role_changed",
+                    workspace_id=member.workspace_id,
+                    target=member,
+                    target_label=member.member.email,
+                    before={"role": previous_role},
+                    after={"role": role},
+                )
         _forget_members(member.workspace)
         return Response(_workspace_row(member), status=status.HTTP_200_OK)
 
@@ -172,6 +189,13 @@ class InstanceUserWorkspaceEndpoint(BaseAPIView):
             ).update(is_active=False, updated_at=timezone.now())
             member.is_active = False
             member.save(update_fields=["is_active", "updated_at"])
+            record(
+                "workspace_member.removed",
+                workspace_id=member.workspace_id,
+                target=member,
+                target_label=member.member.email,
+                before={"role": member.role},
+            )
         _forget_members(member.workspace)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -183,9 +207,11 @@ class InstanceUserProjectEndpoint(BaseAPIView):
     permission_classes = [InstanceAdminPermission]
 
     def _active(self, pk, project_id):
-        return ProjectMember.objects.filter(
-            member_id=pk, member__is_bot=False, project_id=project_id, is_active=True
-        ).first()
+        return (
+            ProjectMember.objects.select_related("member")
+            .filter(member_id=pk, member__is_bot=False, project_id=project_id, is_active=True)
+            .first()
+        )
 
     def _workspace_role(self, user_id, workspace_id):
         return (
@@ -239,6 +265,7 @@ class InstanceUserProjectEndpoint(BaseAPIView):
             for project_id in ids:
                 project = projects[project_id]
                 row = existing.get(project_id)
+                previous = {"role": row.role} if row is not None and row.is_active else None
                 if row is None:
                     row = ProjectMember.objects.create(
                         project=project, workspace_id=project.workspace_id, member=user, role=role
@@ -255,6 +282,15 @@ class InstanceUserProjectEndpoint(BaseAPIView):
                         "sort_order": low - 10000 if low is not None else 65535,
                     },
                 )
+                if previous is None or previous["role"] != role:
+                    record(
+                        "project_member.added" if previous is None else "project_member.role_changed",
+                        workspace_id=project.workspace_id,
+                        target=row,
+                        target_label=user.email,
+                        before=previous,
+                        after={"role": role},
+                    )
                 rows.append(_project_row(row))
         return Response({"projects": rows}, status=status.HTTP_200_OK)
 
@@ -269,8 +305,17 @@ class InstanceUserProjectEndpoint(BaseAPIView):
             return _refused(f"role {role} does not fit their workspace role")
         if role != ADMIN and _last_project_admin(member):
             return _refused("The project would have no admin", status.HTTP_409_CONFLICT)
-        member.role = role
+        previous_role, member.role = member.role, role
         member.save(update_fields=["role", "updated_at"])
+        if role != previous_role:
+            record(
+                "project_member.role_changed",
+                workspace_id=member.workspace_id,
+                target=member,
+                target_label=member.member.email,
+                before={"role": previous_role},
+                after={"role": role},
+            )
         return Response(_project_row(member), status=status.HTTP_200_OK)
 
     def delete(self, request, pk, project_id):
@@ -281,4 +326,11 @@ class InstanceUserProjectEndpoint(BaseAPIView):
             return _refused("The project would have no admin", status.HTTP_409_CONFLICT)
         member.is_active = False
         member.save(update_fields=["is_active", "updated_at"])
+        record(
+            "project_member.removed",
+            workspace_id=member.workspace_id,
+            target=member,
+            target_label=member.member.email,
+            before={"role": member.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)

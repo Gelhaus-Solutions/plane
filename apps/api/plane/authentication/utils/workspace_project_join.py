@@ -9,6 +9,7 @@ from plane.db.models import (
     WorkspaceMember,
     WorkspaceMemberInvite,
 )
+from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache_directly
 
 
@@ -31,6 +32,17 @@ def process_workspace_project_invitations(user):
     )
 
     for workspace_member_invite in workspace_member_invites:
+        record(
+            "workspace_member.added",
+            actor=user,
+            workspace_id=workspace_member_invite.workspace_id,
+            target=WorkspaceMember.objects.filter(
+                workspace_id=workspace_member_invite.workspace_id, member=user
+            ).first(),
+            target_type="WorkspaceMember",
+            target_label=user.email,
+            after={"role": workspace_member_invite.role, "via": "invitation"},
+        )
         invalidate_cache_directly(
             path=f"/api/workspaces/{str(workspace_member_invite.workspace.slug)}/members/",
             url_params=False,

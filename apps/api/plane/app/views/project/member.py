@@ -150,7 +150,15 @@ class ProjectMemberViewSet(BaseViewSet):
         project_members = ProjectMember.objects.filter(
             project_id=project_id,
             member_id__in=[member.get("member_id") for member in members],
-        )
+        ).select_related("member")
+        for project_member in project_members:
+            record(
+                "project_member.added",
+                workspace_id=project_member.workspace_id,
+                target=project_member,
+                target_label=project_member.member.email,
+                after={"role": project_member.role},
+            )
         # Send emails to notify the users
         [
             project_add_user_email.delay(

@@ -40,6 +40,7 @@ from plane.authentication.adapter.error import (
     AUTHENTICATION_ERROR_CODES,
     AuthenticationException,
 )
+from plane.utils.audit import record
 from plane.utils.ip_address import get_client_ip
 from plane.utils.path_validator import get_safe_redirect_url
 
@@ -78,6 +79,8 @@ class InstanceAdminEndpoint(BaseAPIView):
             )
 
         instance_admin, created = promote(instance, user)
+        if created:
+            record("instance_admin.promoted", target=instance_admin, target_label=user.email)
         forget_admin_list(request)
         serializer = InstanceAdminSerializer(instance_admin)
         return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -105,6 +108,7 @@ class InstanceAdminEndpoint(BaseAPIView):
                 return Response({"error": "Instance admin not found"}, status=status.HTTP_404_NOT_FOUND)
             if len(admins) == 1:
                 return Response({"error": "The last instance admin cannot be removed"}, status=status.HTTP_409_CONFLICT)
+            record("instance_admin.demoted", target=target, target_label=target.user.email)
             target.delete(soft=False)
         forget_admin_list(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
