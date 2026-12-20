@@ -7,11 +7,13 @@
 // plane imports
 import { API_BASE_URL } from "@plane/constants";
 import type {
+  IEmailDeliveryLog,
   IFormattedInstanceConfiguration,
   IInstance,
   IInstanceAdmin,
   IInstanceConfiguration,
   IInstanceInfo,
+  TEmailDeliveryFilters,
   TPage,
 } from "@plane/types";
 // api service
@@ -123,6 +125,20 @@ export class InstanceService extends APIService {
     return this.post("/api/instances/email-credentials-check/", {
       receiver_email: receiverEmail,
     })
+      .then((response) => response?.data)
+      .catch((error) => {
+        throw error?.response?.data;
+      });
+  }
+
+  /**
+   * Retrieves the mail delivery log with its counts, newest first
+   * @param {TEmailDeliveryFilters} filters Status, kind and the cursor of an older page
+   * @returns {Promise<IEmailDeliveryLog>} One page of the log
+   * @throws {Error} If the API request fails
+   */
+  async emailDeliveries(filters: TEmailDeliveryFilters = {}): Promise<IEmailDeliveryLog> {
+    return this.get("/api/instances/email-deliveries/", { params: filters })
       .then((response) => response?.data)
       .catch((error) => {
         throw error?.response?.data;

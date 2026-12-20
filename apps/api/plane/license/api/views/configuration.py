@@ -12,7 +12,7 @@ from smtplib import (
 )
 
 # Django imports
-from django.core.mail import BadHeaderError, EmailMultiAlternatives
+from django.core.mail import BadHeaderError
 from django.db.models import Q, Case, When, Value
 
 # Third party imports
@@ -27,7 +27,7 @@ from plane.license.api.serializers import InstanceConfigurationSerializer
 from plane.license.utils.encryption import encrypt_data
 from plane.utils.audit import record
 from plane.utils.cache import cache_response, invalidate_cache
-from plane.utils.mail import mail_settings, open_connection
+from plane.utils.mail import send_mail
 
 
 class InstanceConfigurationEndpoint(BaseAPIView):
@@ -89,6 +89,18 @@ class DisableEmailFeatureEndpoint(BaseAPIView):
 
 
 class EmailCredentialCheckEndpoint(BaseAPIView):
+    # What the admin reads for a failed test mail, first match wins
+    REASONS = (
+        (BadHeaderError, "Invalid email header."),
+        (SMTPAuthenticationError, "Invalid credentials provided"),
+        (SMTPConnectError, "Could not connect with the SMTP server."),
+        (SMTPSenderRefused, "From address is invalid."),
+        (SMTPServerDisconnected, "SMTP server disconnected unexpectedly."),
+        (SMTPRecipientsRefused, "All recipient addresses were refused."),
+        (TimeoutError, "Timeout error while trying to connect to the SMTP server."),
+        (ConnectionError, "Network connection error. Please check your internet connection."),
+    )
+
     def post(self, request):
         receiver_email = request.data.get("receiver_email", False)
         if not receiver_email:
@@ -96,67 +108,23 @@ class EmailCredentialCheckEndpoint(BaseAPIView):
                 {"error": "Receiver email is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not isinstance(receiver_email, str) or len(receiver_email) > 320:
+            return Response({"error": "Invalid email address"}, status=status.HTTP_400_BAD_REQUEST)
 
-        settings = mail_settings()
-        if not settings.sender:
-            return Response(
-                {"error": "No sender address: set the From address, or use an SMTP username that is an address."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        connection = open_connection(settings)
-        # Prepare email details
-        subject = "Email Notification from Plane"
-        message = "This is a sample email notification sent from Plane application."
-        # Send the email
-        try:
-            msg = EmailMultiAlternatives(
-                subject=subject,
-                body=message,
-                from_email=settings.sender,
-                to=[receiver_email],
-                connection=connection,
-            )
-            msg.send(fail_silently=False)
+        # Sent through the shared sender, so it lands in the delivery log
+        delivery = send_mail(
+            "test",
+            receiver_email,
+            "Email Notification from Plane",
+            "<p>This is a sample email notification sent from Plane application.</p>",
+        )
+        if delivery.status == delivery.Status.SENT:
             return Response({"message": "Email successfully sent."}, status=status.HTTP_200_OK)
-        except BadHeaderError:
-            return Response({"error": "Invalid email header."}, status=status.HTTP_400_BAD_REQUEST)
-        except SMTPAuthenticationError:
-            return Response(
-                {"error": "Invalid credentials provided"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except SMTPConnectError:
-            return Response(
-                {"error": "Could not connect with the SMTP server."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except SMTPSenderRefused:
-            return Response(
-                {"error": "From address is invalid."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except SMTPServerDisconnected:
-            return Response(
-                {"error": "SMTP server disconnected unexpectedly."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except SMTPRecipientsRefused:
-            return Response(
-                {"error": "All recipient addresses were refused."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except TimeoutError:
-            return Response(
-                {"error": "Timeout error while trying to connect to the SMTP server."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except ConnectionError:
-            return Response(
-                {"error": "Network connection error. Please check your internet connection."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except Exception:
-            return Response(
-                {"error": "Could not send email. Please check your configuration"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if delivery.error is None:
+            # Nothing was tried: no SMTP server or no sender address
+            return Response({"error": delivery.last_error}, status=status.HTTP_400_BAD_REQUEST)
+        reason = next(
+            (text for kind, text in self.REASONS if isinstance(delivery.error, kind)),
+            "Could not send email. Please check your configuration",
+        )
+        return Response({"error": reason}, status=status.HTTP_400_BAD_REQUEST)
