@@ -45,12 +45,6 @@ body {
   );
 }
 
-/* progress bar */
-@utility progress-bar {
-  fill: currentColor;
-  color: var(--text-color-secondary);
-}
-
 ::-webkit-input-placeholder,
 ::placeholder,
 :-ms-input-placeholder {
