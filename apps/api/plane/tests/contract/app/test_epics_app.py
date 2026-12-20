@@ -295,6 +295,61 @@ class TestWorkspaceEpics:
         assert [row["name"] for row in only] == ["Fork rollout"]
 
 
+@pytest.mark.contract
+class TestGroupByEpic:
+    """Lists and boards grouped by epic (r4-13): a group per epic, the rest under "None", a group's next page."""
+
+    @pytest.mark.django_db
+    def test_items_fall_under_their_epic_and_the_rest_under_none(self, session_client, workspace, project, states):
+        epic = Issue.objects.get(pk=create_epic(session_client, workspace, project)["id"])
+        empty = create_epic(session_client, workspace, project, name="E09 UI")
+        make_child(project, epic, states["Todo"], name="Under the epic")
+        plain = make_child(project, None, states["Todo"], name="Plain parent")
+        make_child(project, plain, states["Todo"], name="Under a plain item")
+        make_child(project, None, states["Backlog"], name="Loose")
+
+        board = session_client.get(
+            f"{base(workspace, project)}/issues/",
+            {"group_by": "epic_id", "layout": "kanban", "per_page": 30, "cursor": "30:0:0"},
+        )
+
+        assert board.status_code == status.HTTP_200_OK, board.data
+        groups = board.data["results"]
+        assert set(groups) == {str(epic.id), empty["id"], "None"}
+        assert [row["name"] for row in groups[str(epic.id)]["results"]] == ["Under the epic"]
+        assert groups[empty["id"]]["results"] == []
+        assert {"Plain parent", "Under a plain item", "Loose"} <= {row["name"] for row in groups["None"]["results"]}
+        assert "Under the epic" not in {row["name"] for row in groups["None"]["results"]}
+
+    @pytest.mark.django_db
+    def test_a_group_loads_its_next_page_by_epic(self, session_client, workspace, project, states):
+        epic = Issue.objects.get(pk=create_epic(session_client, workspace, project)["id"])
+        make_child(project, epic, states["Todo"], name="Under the epic")
+        plain = make_child(project, None, states["Todo"], name="Plain parent")
+        make_child(project, plain, states["Todo"], name="Under a plain item")
+        url = f"{base(workspace, project)}/issues/"
+
+        under = session_client.get(url, {"epic": str(epic.id), "per_page": 30, "cursor": "30:0:0"})
+        without = session_client.get(url, {"epic": "None", "per_page": 30, "cursor": "30:0:0"})
+
+        assert [row["name"] for row in under.data["results"]] == ["Under the epic"]
+        assert {row["name"] for row in without.data["results"]} == {"E07 PQL", "Plain parent", "Under a plain item"}
+
+    @pytest.mark.django_db
+    def test_sub_grouping_by_epic_works(self, session_client, workspace, project, states):
+        epic = Issue.objects.get(pk=create_epic(session_client, workspace, project)["id"])
+        make_child(project, epic, states["Todo"], name="Under the epic")
+
+        board = session_client.get(
+            f"{base(workspace, project)}/issues/",
+            {"group_by": "priority", "sub_group_by": "epic_id", "per_page": 30, "cursor": "30:0:0"},
+        )
+
+        assert board.status_code == status.HTTP_200_OK, board.data
+        under = board.data["results"]["none"]["results"][str(epic.id)]["results"]
+        assert [row["name"] for row in under] == ["Under the epic"]
+
+
 @pytest.mark.unit
 class TestDeriveHealth:
     TODAY = date(2026, 10, 15)

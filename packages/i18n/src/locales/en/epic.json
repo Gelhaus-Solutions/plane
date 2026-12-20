@@ -43,6 +43,10 @@
     "no_wave": "No wave",
     "no_target": "No target date",
     "working": "{name} on {id}",
+    "grouping": {
+      "no_epic": "No epic",
+      "progress": "{done} of {total}"
+    },
     "progress_aria": "{done} of {total} done",
     "more_in_project": "{count} more in {project}",
     "show_fewer": "Show fewer",

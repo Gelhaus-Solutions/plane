@@ -31,6 +31,8 @@ export enum EServerGroupByToFilterOptions {
   "target_date" = "target_date",
   "project_id" = "project",
   "created_by" = "created_by",
+  // a group of the grouping by epic (E11) loads its next page by the epic's id, "None" for items under none
+  "epic_id" = "epic",
 }
 
 export enum EIssueFilterType {
@@ -232,6 +234,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
             "labels",
             "assignees",
             "created_by",
+            "epic",
             null,
           ],
           order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "target_date"],
@@ -246,7 +249,17 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
           // state groups (E30): a column per workspace group the project uses, its states inside
-          group_by: ["state", "state_detail.group", "priority", "cycle", "module", "labels", "assignees", "created_by"],
+          group_by: [
+            "state",
+            "state_detail.group",
+            "priority",
+            "cycle",
+            "module",
+            "labels",
+            "assignees",
+            "created_by",
+            "epic",
+          ],
           sub_group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by", null],
           order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "target_date"],
           type: ["active", "backlog"],

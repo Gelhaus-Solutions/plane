@@ -20,6 +20,7 @@ import { ExistingIssuesListModal } from "@/components/core/modals/existing-issue
 import { MultipleSelectGroupAction } from "@/components/core/multiple-select";
 import { CreateUpdateIssueModal } from "@/components/issues/issue-modal/modal";
 import { CreateUpdateEpicModal } from "@/components/epic-modal";
+import { EpicGroupProgress, EpicGroupTitle } from "@/components/epics/epic-group";
 // constants
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // local imports
@@ -46,7 +47,7 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
   const {
     groupID,
     icon,
-    title,
+    title: groupTitle,
     count,
     issuePayload,
     canEditProperties,
@@ -60,6 +61,8 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
   } = props;
   // plane hooks
   const { t } = useTranslation();
+  const byEpic = groupBy === "epic";
+  const title = byEpic && groupID === "None" ? t("epics.grouping.no_epic") : groupTitle;
   // states
   const [isOpen, setIsOpen] = useState(false);
   const [openExistingIssueListModal, setOpenExistingIssueListModal] = useState(false);
@@ -123,9 +126,14 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
           {isExpanded ? <ChevronDownOutline className="size-3" /> : <ChevronRightOutline className="size-3" />}
         </button>
         <button type="button" onClick={() => handleCollapsedGroups(groupID)} className="flex min-w-0">
-          <GroupLozenge groupBy={groupBy} groupId={groupID} icon={icon} title={title} />
+          {byEpic ? (
+            <EpicGroupTitle groupId={groupID} title={title} variant="list" />
+          ) : (
+            <GroupLozenge groupBy={groupBy} groupId={groupID} icon={icon} title={title} />
+          )}
         </button>
         <span className="text-13 text-secondary tabular-nums">{count || 0}</span>
+        {byEpic && groupID !== "None" && <EpicGroupProgress epicId={groupID} variant="list" />}
         <span className="flex-1" />
 
         {!disableIssueCreation &&

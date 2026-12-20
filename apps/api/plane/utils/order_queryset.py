@@ -111,6 +111,8 @@ ISSUE_GROUP_BY_ALLOWLIST = frozenset({
     "created_by",
     "target_date",
     "start_date",
+    # the item's epic (E11), annotated by issue_queryset_grouper
+    "epic_id",
 })
 
 # Cycle list queryset.

@@ -5,7 +5,7 @@
 # Django imports
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
-from django.db.models import F, Q, UUIDField, Value, QuerySet, OuterRef, Subquery
+from django.db.models import Case, F, Q, UUIDField, Value, QuerySet, OuterRef, Subquery, When
 from django.db.models.functions import Coalesce
 
 # Module imports
@@ -24,6 +24,39 @@ from plane.db.models import (
     IssueLabel,
 )
 from typing import Optional, Dict, Tuple, Any, Union, List
+
+# Grouping by epic (E11, r4-13): an item's epic is its parent when the parent is an epic, so the key is annotated
+EPIC_GROUP = "epic_id"
+
+
+def epic_expression() -> Case:
+    """An item's epic: its parent when the parent is of the Epic type, otherwise none."""
+    return Case(When(parent__type__is_epic=True, then=F("parent_id")), default=Value(None), output_field=UUIDField())
+
+
+def annotate_epic(queryset: QuerySet[Issue], group_by: Optional[str], sub_group_by: Optional[str]) -> QuerySet[Issue]:
+    if EPIC_GROUP in (group_by, sub_group_by):
+        return queryset.annotate(**{EPIC_GROUP: epic_expression()})
+    return queryset
+
+
+def epic_group_values(slug: str, project_ids: Any, queryset: Optional[QuerySet] = None) -> List[str]:
+    """The groups of a grouping by epic: the projects' epics, the epics the items sit under, and "None"."""
+    ids = {
+        str(epic_id)
+        for epic_id in Issue.issue_objects.filter(
+            workspace__slug=slug, project_id__in=project_ids, type__is_epic=True
+        ).values_list("id", flat=True)
+    }
+    if queryset is not None:
+        ids.update(
+            str(epic_id)
+            for epic_id in queryset.filter(parent__type__is_epic=True)
+            .order_by()
+            .values_list("parent_id", flat=True)
+            .distinct()
+        )
+    return sorted(ids) + ["None"]
 
 
 def issue_queryset_grouper(
@@ -88,7 +121,7 @@ def issue_queryset_grouper(
             continue
         default_annotations[key] = expression
 
-    return queryset.annotate(**default_annotations)
+    return annotate_epic(queryset.annotate(**default_annotations), group_by, sub_group_by)
 
 
 def issue_on_results(
@@ -141,6 +174,8 @@ def issue_on_results(
         original_list.append(sub_group_by)
 
     required_fields.extend(original_list)
+    if EPIC_GROUP in (group_by, sub_group_by):
+        required_fields.append(EPIC_GROUP)
     # is_epic marks epics (E11), so a child's parent chip can show the epic icon
     return list(issues.values(*required_fields, is_epic=Coalesce(F("type__is_epic"), Value(False))))
 
@@ -195,6 +230,9 @@ def issue_group_values(
 
     if field == "priority":
         return ["low", "medium", "high", "urgent", "none"]
+
+    if field == EPIC_GROUP:
+        return epic_group_values(slug, project_ids, queryset)
 
     if field == "state__group":
         return ["backlog", "unstarted", "started", "completed", "cancelled"]

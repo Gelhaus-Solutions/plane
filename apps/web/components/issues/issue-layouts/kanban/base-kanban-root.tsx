@@ -17,6 +17,7 @@ import { EIssueServiceType, EIssueLayoutTypes } from "@plane/types";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useUserPermissions } from "@/hooks/store/user";
+import { useEpicGroups } from "@/hooks/use-epic-groups";
 import { useGroupIssuesDragNDrop } from "@/hooks/use-group-dragndrop";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { useIssuesActions } from "@/hooks/use-issues-actions";
@@ -88,6 +89,12 @@ export const BaseKanBanRoot = observer(function BaseKanBanRoot(props: IBaseKanBa
 
   const sub_group_by = displayFilters?.sub_group_by;
   const group_by = displayFilters?.group_by;
+  // the epics' progress follows items moving between epic groups
+  useEpicGroups(
+    group_by,
+    sub_group_by,
+    group_by === "epic" || sub_group_by === "epic" ? JSON.stringify(issues?.groupedIssueCount) : undefined
+  );
 
   const orderBy = displayFilters?.order_by;
 

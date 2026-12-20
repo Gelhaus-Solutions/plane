@@ -19,6 +19,7 @@ import { CreateUpdateIssueModal } from "@/components/issues/issue-modal/modal";
 // constants
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import { CreateUpdateEpicModal } from "@/components/epic-modal";
+import { EpicGroupProgress, EpicGroupTitle } from "@/components/epics/epic-group";
 // local imports
 import { GroupLozenge } from "../../group-lozenge";
 
@@ -43,7 +44,7 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
     group_by,
     column_id,
     icon,
-    title,
+    title: groupTitle,
     count,
     collapsedGroups,
     handleCollapsedGroups,
@@ -54,6 +55,8 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
   } = props;
   // plane hooks
   const { t } = useTranslation();
+  const byEpic = group_by === "epic";
+  const title = byEpic && column_id === "None" ? t("epics.grouping.no_epic") : groupTitle;
   const verticalAlignPosition = sub_group_by ? false : collapsedGroups?.group_by.includes(column_id);
   // states
   const [isOpen, setIsOpen] = React.useState(false);
@@ -127,73 +130,80 @@ export const HeaderGroupByCard = observer(function HeaderGroupByCard(props: IHea
           </span>
         </button>
       ) : (
-        <div className="relative flex w-full flex-shrink-0 flex-row items-center gap-2 px-2 pt-2 pb-1.5">
-          <GroupLozenge groupBy={group_by} groupId={column_id} icon={icon} title={title} />
-          <span className="text-13 text-secondary tabular-nums">{count || 0}</span>
-          <span className="flex-1" />
+        <div className="relative flex w-full flex-shrink-0 flex-col gap-1.5 px-2 pt-2 pb-1.5">
+          <div className="flex w-full flex-row items-center gap-2">
+            {byEpic ? (
+              <EpicGroupTitle groupId={column_id} title={title} variant="board" />
+            ) : (
+              <GroupLozenge groupBy={group_by} groupId={column_id} icon={icon} title={title} />
+            )}
+            <span className="text-13 text-secondary tabular-nums">{count || 0}</span>
+            <span className="flex-1" />
 
-          {!disableIssueCreation &&
-            (renderExistingIssueModal ? (
+            {!disableIssueCreation &&
+              (renderExistingIssueModal ? (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label={t("common.add")}
+                        className="grid size-6 flex-shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-layer-transparent-hover hover:text-primary"
+                      >
+                        <AddOutline className="size-3.5" />
+                      </button>
+                    }
+                  />
+                  <MenuContent side="bottom" align="end">
+                    <MenuItem
+                      label="Create work item"
+                      onClick={() => {
+                        setIsOpen(true);
+                      }}
+                    />
+                    <MenuItem
+                      label="Add an existing work item"
+                      onClick={() => {
+                        setOpenExistingIssueListModal(true);
+                      }}
+                    />
+                  </MenuContent>
+                </Menu>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t("common.add")}
+                  className="grid size-6 flex-shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-layer-transparent-hover hover:text-primary"
+                  onClick={() => {
+                    setIsOpen(true);
+                  }}
+                >
+                  <AddOutline className="size-3.5" />
+                </button>
+              ))}
+            {sub_group_by === null && (
               <Menu>
                 <MenuTrigger
                   render={
                     <button
                       type="button"
-                      aria-label={t("common.add")}
+                      aria-label={t("work_items_list.column_options", { group: title })}
                       className="grid size-6 flex-shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-layer-transparent-hover hover:text-primary"
                     >
-                      <AddOutline className="size-3.5" />
+                      <MoreHorizontalOutline className="size-3.5" />
                     </button>
                   }
                 />
                 <MenuContent side="bottom" align="end">
                   <MenuItem
-                    label="Create work item"
-                    onClick={() => {
-                      setIsOpen(true);
-                    }}
-                  />
-                  <MenuItem
-                    label="Add an existing work item"
-                    onClick={() => {
-                      setOpenExistingIssueListModal(true);
-                    }}
+                    label={t("work_items_list.collapse_column")}
+                    onClick={() => handleCollapsedGroups("group_by", column_id)}
                   />
                 </MenuContent>
               </Menu>
-            ) : (
-              <button
-                type="button"
-                aria-label={t("common.add")}
-                className="grid size-6 flex-shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-layer-transparent-hover hover:text-primary"
-                onClick={() => {
-                  setIsOpen(true);
-                }}
-              >
-                <AddOutline className="size-3.5" />
-              </button>
-            ))}
-          {sub_group_by === null && (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label={t("work_items_list.column_options", { group: title })}
-                    className="grid size-6 flex-shrink-0 cursor-pointer place-items-center rounded-[7px] text-secondary transition-colors hover:bg-layer-transparent-hover hover:text-primary"
-                  >
-                    <MoreHorizontalOutline className="size-3.5" />
-                  </button>
-                }
-              />
-              <MenuContent side="bottom" align="end">
-                <MenuItem
-                  label={t("work_items_list.collapse_column")}
-                  onClick={() => handleCollapsedGroups("group_by", column_id)}
-                />
-              </MenuContent>
-            </Menu>
-          )}
+            )}
+          </div>
+          {byEpic && column_id !== "None" && <EpicGroupProgress epicId={column_id} variant="board" />}
         </div>
       )}
     </>

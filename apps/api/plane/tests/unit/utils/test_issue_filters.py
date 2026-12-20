@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+import uuid
+
 import pytest
 
-from plane.utils.issue_filters import filter_updated_at
+from plane.utils.issue_filters import filter_epic, filter_updated_at
 
 
 @pytest.mark.unit
@@ -51,3 +53,26 @@ class TestFilterUpdatedAt:
         params = {"updated_at": ""}
         filter_updated_at(params, issue_filter, method="GET")
         assert issue_filter == {}
+
+
+@pytest.mark.unit
+class TestFilterEpic:
+    """A group's next page when the list is grouped by epic (E11): the epic's children, or the items under none."""
+
+    EPIC = "0f3a7c52-8a51-4c43-9d6e-2a0c8e1b7d10"
+
+    def test_an_epic_selects_its_children(self):
+        issue_filter = filter_epic({"epic": self.EPIC}, {}, method="GET")
+        assert issue_filter == {"parent_id__in": [uuid.UUID(self.EPIC)], "parent__type__is_epic": True}
+
+    def test_none_selects_items_without_an_epic(self):
+        issue_filter = filter_epic({"epic": "None"}, {}, method="GET")
+        assert list(issue_filter) == ["id__in"]
+        assert issue_filter["id__in"].model.__name__ == "Issue"
+
+    def test_the_prefix_and_a_list_body_are_honoured(self):
+        issue_filter = filter_epic({"epic": [self.EPIC]}, {}, method="POST", prefix="issue__")
+        assert issue_filter == {"issue__parent_id__in": [uuid.UUID(self.EPIC)], "issue__parent__type__is_epic": True}
+
+    def test_junk_and_null_select_nothing(self):
+        assert filter_epic({"epic": "null,not-a-uuid"}, {}, method="GET") == {}

@@ -27,7 +27,7 @@ import type { RootStore } from "../root.store";
 // constants
 // helpers
 
-export type TIssueDisplayFilterOptions = Exclude<TIssueGroupByOptions, null | "team_project"> | "target_date";
+export type TIssueDisplayFilterOptions = Exclude<TIssueGroupByOptions, null | "team_project" | "epic"> | "target_date";
 
 export enum EIssueGroupedAction {
   ADD = "ADD",
@@ -412,6 +412,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
     set(this.groupedIssueCount, [ALL_ISSUES], groupedIssueCount[ALL_ISSUES]);
 
     // loop through the groups of groupedIssues.
+    // oxlint-disable-next-line no-shadow
     for (const groupId in groupedIssues) {
       const issueGroup = groupedIssues[groupId];
       const issueGroupCount = groupedIssueCount[groupId];
@@ -425,6 +426,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       if (storeUpdated) continue;
 
       // if issueGroup is not a string, loop through the sub group Issues
+      // oxlint-disable-next-line no-shadow
       for (const subGroupId in issueGroup) {
         const issueSubGroup = (issueGroup as TGroupedIssues)[subGroupId];
         const issueSubGroupCount = groupedIssueCount[this.getGroupKey(groupId, subGroupId)];
@@ -467,6 +469,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
   updateIssueCount(accumulatedUpdatesForCount: { [key: string]: EIssueGroupedAction }) {
     const updateKeys = Object.keys(accumulatedUpdatesForCount);
     for (const updateKey of updateKeys) {
+      // oxlint-disable-next-line no-shadow
       const update = accumulatedUpdatesForCount[updateKey];
       if (!update) continue;
 

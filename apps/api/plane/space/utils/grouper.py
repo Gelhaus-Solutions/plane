@@ -12,6 +12,7 @@ from django.db.models import QuerySet
 from typing import List, Optional, Dict, Any, Union
 
 # Module imports
+from plane.utils.grouper import EPIC_GROUP, annotate_epic, epic_group_values
 from plane.db.models import (
     Cycle,
     Issue,
@@ -66,7 +67,7 @@ def issue_queryset_grouper(
         if FIELD_MAPPER.get(key) != group_by or FIELD_MAPPER.get(key) != sub_group_by
     }
 
-    return queryset.annotate(**default_annotations)
+    return annotate_epic(queryset.annotate(**default_annotations), group_by, sub_group_by)
 
 
 def issue_on_results(
@@ -106,6 +107,8 @@ def issue_on_results(
         original_list.append(sub_group_by)
 
     required_fields.extend(original_list)
+    if EPIC_GROUP in (group_by, sub_group_by):
+        required_fields.append(EPIC_GROUP)
 
     issues = issues.annotate(
         vote_items=ArrayAgg(
@@ -214,6 +217,8 @@ def issue_group_values(
         return list(Project.objects.filter(workspace__slug=slug, id=project_id).values_list("id", flat=True))
     if field == "priority":
         return ["low", "medium", "high", "urgent", "none"]
+    if field == EPIC_GROUP:
+        return epic_group_values(slug, [project_id], queryset)
     if field == "state__group":
         return ["backlog", "unstarted", "started", "completed", "cancelled"]
     if field == "target_date":
