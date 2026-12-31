@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { observer } from "mobx-react";
 import { useSearchParams, usePathname } from "next/navigation";
@@ -39,9 +40,29 @@ type TAuthenticationWrapper = {
 // to use.
 const isValidURL = isValidNextPath;
 
+function AuthenticationLoader() {
+  return (
+    <div className="relative flex h-screen w-full items-center justify-center">
+      <LogoSpinner />
+    </div>
+  );
+}
+
+// Asks for the navigation once per target, after rendering. Never navigate while rendering: the next page loads in
+// a transition with this one still mounted, so every render would start the navigation over and it would never arrive.
+function Redirect({ to, replace = false }: { to: string; replace?: boolean }) {
+  const router = useAppRouter();
+
+  useEffect(() => {
+    if (replace) router.replace(to);
+    else router.push(to);
+  }, [to, replace, router]);
+
+  return <AuthenticationLoader />;
+}
+
 export const AuthenticationWrapper = observer(function AuthenticationWrapper(props: TAuthenticationWrapper) {
   const pathname = usePathname();
-  const router = useAppRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next_path");
   // props
@@ -88,12 +109,7 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
     return redirectionRoute;
   };
 
-  if ((isUserSWRLoading || isUserLoading || workspacesLoader) && !currentUser?.id)
-    return (
-      <div className="relative flex h-screen w-full items-center justify-center">
-        <LogoSpinner />
-      </div>
-    );
+  if ((isUserSWRLoading || isUserLoading || workspacesLoader) && !currentUser?.id) return <AuthenticationLoader />;
 
   if (pageType === EPageTypes.PUBLIC) return <>{children}</>;
 
@@ -101,38 +117,29 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
     if (!currentUser?.id) return <>{children}</>;
     else {
       if (currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.push(currentRedirectRoute);
-        return <></>;
+        return <Redirect to={getWorkspaceRedirectionUrl()} />;
       } else {
-        router.push("/onboarding");
-        return <></>;
+        return <Redirect to="/onboarding" />;
       }
     }
   }
 
   if (pageType === EPageTypes.ONBOARDING) {
     if (!currentUser?.id) {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
+      return <Redirect to={`/${pathname ? `?next_path=${pathname}` : ``}`} />;
     } else {
       if (currentUser && currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.replace(currentRedirectRoute);
-        return <></>;
+        return <Redirect to={getWorkspaceRedirectionUrl()} replace />;
       } else return <>{children}</>;
     }
   }
 
   if (pageType === EPageTypes.SET_PASSWORD) {
     if (!currentUser?.id) {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
+      return <Redirect to={`/${pathname ? `?next_path=${pathname}` : ``}`} />;
     } else {
       if (currentUser && !currentUser?.is_password_autoset && currentUserProfile?.id && isUserOnboard) {
-        const currentRedirectRoute = getWorkspaceRedirectionUrl();
-        router.push(currentRedirectRoute);
-        return <></>;
+        return <Redirect to={getWorkspaceRedirectionUrl()} />;
       } else return <>{children}</>;
     }
   }
@@ -141,12 +148,10 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
     if (currentUser?.id) {
       if (currentUserProfile && currentUserProfile?.id && isUserOnboard) return <>{children}</>;
       else {
-        router.push(`/onboarding`);
-        return <></>;
+        return <Redirect to="/onboarding" />;
       }
     } else {
-      router.push(`/${pathname ? `?next_path=${pathname}` : ``}`);
-      return <></>;
+      return <Redirect to={`/${pathname ? `?next_path=${pathname}` : ``}`} />;
     }
   }
 
