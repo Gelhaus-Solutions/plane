@@ -44,11 +44,13 @@ export const ExtendedSidebarWrapper = observer(function ExtendedSidebarWrapper(p
       id={excludedElementId}
       ref={extendedSidebarRef}
       className={cn(
-        "absolute z-[21] flex h-full transform flex-col border-r border-subtle bg-surface-1 p-4 py-2 shadow-direction-right transition-all duration-300 ease-in-out",
+        "absolute z-[21] flex h-full max-w-full transform flex-col border-r border-subtle bg-surface-1 p-4 py-2 shadow-direction-right transition-all duration-300 ease-in-out",
         {
           "opacity-100": isExtendedSidebarOpened,
           "hidden opacity-0": !isExtendedSidebarOpened,
         },
+        // at phone width it takes the place of the sidebar instead of opening beside it
+        "max-md:!left-0 max-md:z-[31]",
         className
       )}
       style={{

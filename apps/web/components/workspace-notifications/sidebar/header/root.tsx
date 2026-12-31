@@ -12,7 +12,10 @@ import { useTranslation } from "@plane/i18n";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import { ArrowLeftOutline, MarkAllReadOutline, RefreshOutline } from "@makeplane/propel/icons";
+// components
+import { AppSidebarToggleButton } from "@/components/sidebar/sidebar-toggle-button";
 // hooks
+import { useAppTheme } from "@/hooks/store/use-app-theme";
 import { useWorkspaceNotifications } from "@/hooks/store/notifications";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 
@@ -28,6 +31,7 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
   const { t } = useTranslation();
   const { isMobile } = usePlatformOS();
   const navigate = useNavigate();
+  const { sidebarCollapsed } = useAppTheme();
   const { loader, getNotifications, markAllNotificationsAsRead } = useWorkspaceNotifications();
 
   const refreshNotifications = async () => {
@@ -62,6 +66,11 @@ export const NotificationSidebarHeader = observer(function NotificationSidebarHe
   return (
     <div className="flex items-center justify-between px-5 py-3">
       <div className="flex items-center gap-1">
+        {sidebarCollapsed && (
+          <div className="md:hidden">
+            <AppSidebarToggleButton />
+          </div>
+        )}
         <IconButton
           size="sm"
           variant="ghost"

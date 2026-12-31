@@ -6,6 +6,9 @@
 
 import { action, observable, makeObservable, runInAction } from "mobx";
 
+/** Below the `md` breakpoint the app sidebar lies over the page: it starts closed and nothing is stored. */
+export const isPhoneWidth = () => typeof window !== "undefined" && window.innerWidth < 768;
+
 export interface IThemeStore {
   // observables
   isAnySidebarDropdownOpen: boolean | undefined;
@@ -36,7 +39,7 @@ export interface IThemeStore {
 export class ThemeStore implements IThemeStore {
   // observables
   isAnySidebarDropdownOpen: boolean | undefined = undefined;
-  sidebarCollapsed: boolean | undefined = undefined;
+  sidebarCollapsed: boolean | undefined = isPhoneWidth() ? true : undefined;
   sidebarPeek: boolean | undefined = undefined;
   isExtendedSidebarOpened: boolean | undefined = undefined;
   isExtendedProjectSidebarOpened: boolean | undefined = undefined;
@@ -94,7 +97,7 @@ export class ThemeStore implements IThemeStore {
     } else {
       this.sidebarCollapsed = collapsed;
     }
-    localStorage.setItem("app_sidebar_collapsed", this.sidebarCollapsed.toString());
+    if (!isPhoneWidth()) localStorage.setItem("app_sidebar_collapsed", this.sidebarCollapsed.toString());
   };
 
   /**
