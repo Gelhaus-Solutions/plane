@@ -4,15 +4,20 @@
  * See the LICENSE file for details.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { observer } from "mobx-react";
+import { usePathname } from "next/navigation";
 // plane imports
 import { SIDEBAR_WIDTH } from "@plane/constants";
 import { useLocalStorage } from "@plane/hooks";
+import { useTranslation } from "@plane/i18n";
+import { cn } from "@plane/utils";
 // components
 import { ResizableSidebar } from "@/components/sidebar/resizable-sidebar";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
+import useSize from "@/hooks/use-window-size";
+import { isPhoneWidth } from "@/store/theme.store";
 // local imports
 import { ExtendedAppSidebar } from "./extended-sidebar";
 import { AppSidebar } from "./sidebar";
@@ -33,12 +38,51 @@ export const ProjectAppSidebar = observer(function ProjectAppSidebar() {
   // derived values
   const isAnyExtendedSidebarOpen = isExtendedSidebarOpened;
 
+  const pathname = usePathname();
+  const { t } = useTranslation();
+  const [windowWidth] = useSize();
+  const isPhone = windowWidth < 768;
+  const isOpenOverPage = isPhone && !sidebarCollapsed;
+
   // handlers
   const handleWidthChange = (width: number) => setValue(width);
 
+  // at phone width a chosen page closes it
+  useEffect(() => {
+    if (isPhoneWidth()) toggleSidebar(true);
+  }, [pathname, toggleSidebar]);
+
+  // crossing the breakpoint: closed on the narrow side, the stored choice on the wide one
+  const wasPhone = useRef(isPhone);
+  useEffect(() => {
+    if (wasPhone.current === isPhone) return;
+    wasPhone.current = isPhone;
+    toggleSidebar(isPhone || localStorage.getItem("app_sidebar_collapsed") === "true");
+  }, [isPhone, toggleSidebar]);
+
+  useEffect(() => {
+    if (!isOpenOverPage) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) toggleSidebar(true);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpenOverPage, toggleSidebar]);
+
   return (
     <>
+      {isOpenOverPage && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t("aria_labels.projects_sidebar.collapse_sidebar")}
+          className="absolute inset-0 z-20 bg-backdrop"
+          onClick={() => toggleSidebar(true)}
+        />
+      )}
       <ResizableSidebar
+        // at phone width it lies over the page
+        className={cn("max-md:absolute max-md:z-30 max-md:bg-canvas", !sidebarCollapsed && "max-md:shadow-e3")}
         showPeek={sidebarPeek}
         defaultWidth={storedValue ?? SIDEBAR_WIDTH}
         width={sidebarWidth}
