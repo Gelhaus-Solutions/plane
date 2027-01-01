@@ -20,7 +20,7 @@ from django.db.models import Prefetch, Q
 
 # Module imports
 from plane.app.permissions import ROLE, visible_relation_prefetches
-from plane.db.models import ExporterHistory, Issue, IssueAssignee, IssueComment, IssueSubscriber
+from plane.db.models import ExporterHistory, Issue, IssueAssignee, IssueComment, IssueSubscriber, ProjectMember
 from plane.utils.exception_logger import log_exception
 from plane.utils.porters.exporter import DataExporter
 from plane.utils.porters.serializers.issue import IssueExportSerializer
@@ -42,10 +42,9 @@ def create_zip_file(files: List[tuple[str, str | bytes]]) -> io.BytesIO:
 # TODO: Change the upload_to_s3 function to use the new storage method with entry in file asset table
 def upload_to_s3(zip_file: io.BytesIO, workspace_id: UUID, token_id: str, slug: str) -> None:
     """
-    Upload a ZIP file to S3 and generate a presigned URL.
+    Upload a ZIP file to S3. The link to it is the API's download route, which checks the person every time.
     """
     file_name = f"{workspace_id}/export-{slug}-{token_id}-{str(timezone.now().date())}.zip"
-    expires_in = 7 * 24 * 60 * 60
 
     if settings.USE_MINIO:
         upload_s3 = boto3.client(
@@ -61,30 +60,13 @@ def upload_to_s3(zip_file: io.BytesIO, workspace_id: UUID, token_id: str, slug: 
             file_name,
             ExtraArgs={"ContentType": "application/zip"},
         )
-
-        # Generate presigned url for the uploaded file with different base
-        presign_s3 = boto3.client(
-            "s3",
-            endpoint_url=(
-                f"{settings.AWS_S3_URL_PROTOCOL}//{str(settings.AWS_S3_CUSTOM_DOMAIN).replace('/uploads', '')}/"
-            ),
-            aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-            aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-            config=Config(signature_version="s3v4"),
-        )
-
-        presigned_url = presign_s3.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": file_name},
-            ExpiresIn=expires_in,
-        )
     else:
         # If endpoint url is present, use it
         if settings.AWS_S3_ENDPOINT_URL:
             s3 = boto3.client(
                 "s3",
                 endpoint_url=settings.AWS_S3_ENDPOINT_URL,
-                # boto3 won't infer the region from the endpoint, and presigned URLs are signed for it
+                # boto3 won't infer the region from the endpoint, and requests are signed for it
                 region_name=settings.AWS_REGION or None,
                 aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
                 aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
@@ -107,23 +89,11 @@ def upload_to_s3(zip_file: io.BytesIO, workspace_id: UUID, token_id: str, slug: 
             ExtraArgs={"ContentType": "application/zip"},
         )
 
-        # Generate presigned url for the uploaded file
-        presigned_url = s3.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": settings.AWS_STORAGE_BUCKET_NAME, "Key": file_name},
-            ExpiresIn=expires_in,
-        )
-
     exporter_instance = ExporterHistory.objects.get(token=token_id)
 
-    # Update the exporter instance with the presigned url
-    if presigned_url:
-        exporter_instance.url = presigned_url
-        exporter_instance.status = "completed"
-        exporter_instance.key = file_name
-    else:
-        exporter_instance.status = "failed"
-
+    exporter_instance.url = exporter_instance.download_path
+    exporter_instance.status = "completed"
+    exporter_instance.key = file_name
     exporter_instance.save(update_fields=["status", "url", "key"])
 
 
@@ -145,7 +115,20 @@ def issue_export_task(
     try:
         exporter_instance = ExporterHistory.objects.get(token=token_id)
         exporter_instance.status = "processing"
-        exporter_instance.save(update_fields=["status"])
+        # Where the file holds only the person's own items, seeing those is enough to download it later
+        exporter_instance.filters = {
+            "own_items_only": [
+                str(project_id)
+                for project_id in ProjectMember.objects.filter(
+                    member_id=exporter_instance.initiated_by_id,
+                    project_id__in=project_ids,
+                    role=ROLE.GUEST.value,
+                    is_active=True,
+                    project__guest_view_all_features=False,
+                ).values_list("project_id", flat=True)
+            ]
+        }
+        exporter_instance.save(update_fields=["status", "filters"])
 
         # Build base queryset for issues; guests on projects without
         # guest_view_all_features only get the issues they created.

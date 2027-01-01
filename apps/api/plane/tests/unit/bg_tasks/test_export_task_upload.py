@@ -3,7 +3,7 @@
 # See the LICENSE file for details.
 
 """upload_to_s3: the export is uploaded as a private object, reachable only through
-the presigned URL, under a key that carries the full export token."""
+the download route, under a key that carries the full export token."""
 
 import io
 from unittest.mock import patch
@@ -26,7 +26,6 @@ def test_export_upload_is_private_and_keyed_by_full_token(settings, workspace, c
 
     with patch("plane.bgtasks.export_task.boto3") as boto3:
         client = boto3.client.return_value
-        client.generate_presigned_url.return_value = "https://example.com/export.zip"
         upload_to_s3(io.BytesIO(b"zip"), workspace.id, exporter.token, workspace.slug)
 
     key = client.upload_fileobj.call_args.args[2]
@@ -35,6 +34,8 @@ def test_export_upload_is_private_and_keyed_by_full_token(settings, workspace, c
     exporter.refresh_from_db()
     assert exporter.key == key
     assert exporter.status == "completed"
+    assert exporter.url == exporter.download_path
+    client.generate_presigned_url.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -48,7 +49,6 @@ def test_export_client_with_endpoint_signs_for_the_configured_region(
     exporter = ExporterHistory.objects.create(workspace=workspace, initiated_by=create_user, provider="json")
 
     with patch("plane.bgtasks.export_task.boto3") as boto3:
-        boto3.client.return_value.generate_presigned_url.return_value = "https://example.com/export.zip"
         upload_to_s3(io.BytesIO(b"zip"), workspace.id, exporter.token, workspace.slug)
 
     assert boto3.client.call_args.kwargs["endpoint_url"] == settings.AWS_S3_ENDPOINT_URL
