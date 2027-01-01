@@ -4,9 +4,11 @@
 
 import re
 
+from django.db.models import Q
 from rest_framework import serializers
 
 from plane.db.models import APIToken, ProjectMember, WorkspaceBot, WorkspaceMember
+from plane.db.models.project import ROLE, ProjectNetwork
 
 from .base import BaseSerializer
 from .user import UserLiteSerializer
@@ -49,11 +51,21 @@ class WorkspaceBotSerializer(BaseSerializer):
         )
 
     def get_projects(self, bot):
+        """The bot's projects, limited to those the ``viewer`` in the context may see; a workspace admin sees all."""
+        memberships = ProjectMember.objects.filter(member_id=bot.user_id, workspace_id=bot.workspace_id, is_active=True)
+        viewer = self.context["viewer"]
+        if not WorkspaceMember.objects.filter(
+            workspace_id=bot.workspace_id, member=viewer, role=ROLE.ADMIN.value, is_active=True
+        ).exists():
+            joined = ProjectMember.objects.filter(member=viewer, workspace_id=bot.workspace_id, is_active=True)
+            memberships = memberships.filter(
+                Q(project__network=ProjectNetwork.PUBLIC.value) | Q(project_id__in=joined.values("project_id"))
+            )
         return [
             {"project_id": str(project_id), "name": name, "identifier": identifier, "role": role}
-            for project_id, name, identifier, role in ProjectMember.objects.filter(
-                member_id=bot.user_id, workspace_id=bot.workspace_id, is_active=True
-            ).values_list("project_id", "project__name", "project__identifier", "role")
+            for project_id, name, identifier, role in memberships.values_list(
+                "project_id", "project__name", "project__identifier", "role"
+            )
         ]
 
     def get_token_count(self, bot):
