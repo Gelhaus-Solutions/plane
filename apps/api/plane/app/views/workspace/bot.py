@@ -37,16 +37,19 @@ class _BotMixin:
             pk=pk, workspace__slug=slug, user__bot_type__in=MANAGED_BOT_TYPES
         )
 
+    def bot_data(self, bots_or_bot, many=False):
+        return WorkspaceBotSerializer(bots_or_bot, many=many, context={"viewer": self.request.user}).data
+
 
 class WorkspaceBotEndpoint(_BotMixin, BaseAPIView):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
     def get(self, request, slug, pk=None):
         if pk is not None:
-            return Response(WorkspaceBotSerializer(self.get_bot(slug, pk)).data, status=status.HTTP_200_OK)
+            return Response(self.bot_data(self.get_bot(slug, pk)), status=status.HTTP_200_OK)
         workspace_bots = WorkspaceBot.objects.filter(
             workspace__slug=slug, user__bot_type__in=MANAGED_BOT_TYPES
         ).select_related("user")
-        return Response(WorkspaceBotSerializer(workspace_bots, many=True).data, status=status.HTTP_200_OK)
+        return Response(self.bot_data(workspace_bots, many=True), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def post(self, request, slug):
@@ -77,7 +80,7 @@ class WorkspaceBotEndpoint(_BotMixin, BaseAPIView):
             target_label=bot.user.display_name,
             after={"role": _role(request.data.get("role")), "projects": len(projects)},
         )
-        return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_201_CREATED)
+        return Response(self.bot_data(bot), status=status.HTTP_201_CREATED)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def patch(self, request, slug, pk):
@@ -133,7 +136,7 @@ class WorkspaceBotEndpoint(_BotMixin, BaseAPIView):
                 before={"is_active": was_active},
                 after={"is_active": bot.user.is_active},
             )
-        return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_200_OK)
+        return Response(self.bot_data(bot), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def delete(self, request, slug, pk):
@@ -161,7 +164,7 @@ class WorkspaceBotProjectEndpoint(_BotMixin, BaseAPIView):
             target_label=bot.user.display_name,
             after={"project_id": str(project.id), "role": _role(request.data.get("role"))},
         )
-        return Response(WorkspaceBotSerializer(bot).data, status=status.HTTP_200_OK)
+        return Response(self.bot_data(bot), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def delete(self, request, slug, pk, project_id):
@@ -229,8 +232,7 @@ class WorkspaceBotTokenDetailEndpoint(_BotMixin, BaseAPIView):
     @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def delete(self, request, slug, pk, token_id):
         token = self.get_token(slug, pk, token_id)
-        token.is_active = False
-        token.save(update_fields=["is_active"])
+        bots.revoke_token(token)
         record(
             "api_token.revoked",
             workspace_id=token.workspace_id,

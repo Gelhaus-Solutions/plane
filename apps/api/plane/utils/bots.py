@@ -24,6 +24,7 @@ from plane.db.models import (
     WorkspaceBot,
     WorkspaceMember,
 )
+from plane.utils.agent_sessions import end_opened_with
 
 ROLES = (5, 15, 20)
 TOKEN_ACCESS = ("read", "write")
@@ -148,8 +149,17 @@ def issue_token(bot, label="", description="", expired_at=None, access="write", 
 
 
 @transaction.atomic
+def revoke_token(token):
+    """Switch a token off, and end the agent sessions it opened; returns how many ended."""
+    APIToken.objects.select_for_update().filter(pk=token.pk).first()
+    token.is_active = False
+    token.save(update_fields=["is_active"])
+    return end_opened_with(token)
+
+
+@transaction.atomic
 def rotate_token(token):
-    """Replace a token with a new secret and the same settings; the old one stops working at once."""
+    """Replace a token with a new secret and the same settings; the old one and its agent sessions stop at once."""
     replacement = APIToken.objects.create(
         user=token.user,
         user_type=token.user_type,
@@ -160,6 +170,5 @@ def rotate_token(token):
         access=token.access,
         allowed_rate_limit=token.allowed_rate_limit,
     )
-    token.is_active = False
-    token.save(update_fields=["is_active"])
+    revoke_token(token)
     return replacement
