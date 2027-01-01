@@ -50,6 +50,14 @@ This repository is the Gelhaus Solutions fork of `makeplane/plane`, split on 202
 - A merge conflict in the lockfile means another PR added a migration to the same app first: merge `preview`, delete your migration, and run `makemigrations` again
 - `migration-check.yml` fails a PR that touches migrations when the lockfile does not match the migration graph
 
+## Backend core app and domain signals
+
+`apps/api/plane/core` is the Django app for backend code the other apps share. It has no models. `plane/core/signals.py` defines the domain signals (business and lifecycle events) and `BetterSignal`, the `Signal` subclass they are instances of; the module docstring lists each signal's kwargs.
+
+- Send a signal where the event happens, with `signals.<name>.send_robust(sender=<Model>, ...)`. A receiver that fails is logged to `plane.exception` and returned, so it cannot break the sender; under pytest it is raised instead
+- Put receivers in the app that reacts, in its `receivers.py`, decorated with `@receiver(signals.<name>, weak=False, dispatch_uid="<app>.<name>")`, and import that module from the app's `AppConfig.ready()` (see `plane/app/apps.py`). A receiver in a module nothing imports is never connected
+- When adding a signal, add its kwargs to the docstring in `plane/core/signals.py`
+
 ## Backend tests (Docker)
 
 The Django/pytest suite for `apps/api` runs in an isolated stack defined by `docker-compose-test.yml` at the repo root.
@@ -65,6 +73,13 @@ See `apps/api/tests/RUNNING_TESTS.md` for the full walkthrough and troubleshooti
 ## Translations
 
 Strings live in `packages/i18n/src/locales/<lang>/<namespace>.json`; `en` is the source of truth and every locale must have the same keys. Use the `translate` skill when changing locale files, and run `pnpm --filter=@plane/i18n sync:check` (CI runs it with `--ci`).
+
+### Hardcoded strings
+
+`pnpm --filter=@plane/i18n check:hardcoded` (run it yourself: no workflow does) fails on a change that adds user-facing strings bypassing `t()` in `apps/web`, `apps/admin`, `apps/space` or `packages/*` (JSX text, attributes such as `placeholder`/`title`/`label`, and object props such as `title`/`message`/`description`). It compares the PR's changed files, taken together, with their versions on the base branch, so existing strings, moved or renamed files and removed strings never fail it. Rewording an existing hardcoded string counts as adding one.
+
+- For a string that must not be translated (a standalone product name such as `Wiki` or `Argus`, code samples), add `// i18n-ignore: <reason>` on the same line or on a comment-only line directly above (inside JSX children use `{/* i18n-ignore: <reason> */}`: a bare `//` there is text that renders on screen, and the check does not honour it). A marker covers one string: on a line with several, it covers none, so put each string that must not be translated on its own line. A product name inside a sentence still goes through `t()`; keep it untranslated via the Do-Not-Translate glossary in the `translate` skill. The reason is required: a marker without one is not honoured.
+- `pnpm --filter=@plane/i18n hardcoded:check` prints the remaining hardcoded strings by package.
 
 ## Pull requests
 

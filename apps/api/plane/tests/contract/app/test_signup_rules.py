@@ -35,9 +35,9 @@ def instance(db):
     cache.delete_pattern("throttle_authentication_*")
 
 
-def sign_up(email):
+def sign_up(email, **data):
     client = Client(HTTP_USER_AGENT="Mozilla/5.0")
-    return client.post(reverse("sign-up"), {"email": email, "password": PASSWORD}, follow=False)
+    return client.post(reverse("sign-up"), {"email": email, "password": PASSWORD, **data}, follow=False)
 
 
 def test_the_domain_list_is_read_loosely(monkeypatch):
@@ -60,7 +60,12 @@ def test_only_allowed_domains_sign_up_unless_invited(monkeypatch, workspace):
     assert User.objects.filter(email="someone@gelhaus.test").exists()
 
     WorkspaceMemberInvite.objects.create(workspace=workspace, email="guest@elsewhere.test", token="t", role=5)
-    invited = sign_up("guest@elsewhere.test")
+    # An invited address alone proves nothing: whoever signs up with it must carry the invite link's token
+    unproven = sign_up("guest@elsewhere.test")
+    assert "SIGNUP_DISABLED" in unproven.url
+    assert not User.objects.filter(email="guest@elsewhere.test").exists()
+
+    invited = sign_up("guest@elsewhere.test", next_path="/workspace-invitations/?slug=w&token=t")
     assert "error_code" not in invited.url
     assert User.objects.filter(email="guest@elsewhere.test").exists()
 

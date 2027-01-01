@@ -1,31 +1,20 @@
 {
-  "command_k": {
-    "empty_state": {
-      "search": {
-        "title": "Tidak ada hasil ditemukan"
-      }
-    }
-  },
   "sidebar": {
     "more": "Lainnya",
     "hide": "Sembunyikan",
     "stickies": "Stickies",
-    "your_work": "Pekerjaan anda",
+    "your_work": "Pekerjaan Anda",
     "projects": "Projek",
     "pages": "Halaman",
     "new_work_item": "Item kerja baru",
     "home": "Beranda",
     "inbox": "Inbox",
-    "workspace": "Workspace",
     "views": "Views",
     "analytics": "Analitik",
     "work_items": "Item kerja",
     "cycles": "Siklus",
     "modules": "Modul",
     "intake": "Intake",
-    "drafts": "Draft",
-    "favorites": "Favorit",
-    "epics": "Epics",
-    "business": "Bisnis"
+    "drafts": "Draft"
   }
 }

@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 
 # Module imports
 from plane.db.models import Project, ProjectMemberInvite, User
-from plane.utils.email import generate_plain_text_from_html
+from plane.utils.email import get_name_for_email
 from plane.utils.exception_logger import log_exception
 from plane.utils.mail import MAIL_TASK, TransientMailError, send_mail
 
@@ -25,20 +25,18 @@ def project_invitation(self, email, project_id, token, current_site, invitor):
         relativelink = f"/project-invitations/?invitation_id={project_member_invite.id}&email={email}&slug={project.workspace.slug}&project_id={str(project_id)}"  # noqa: E501
         abs_url = current_site + relativelink
 
-        subject = f"{user.first_name or user.display_name or user.email} invited you to join {project.name} on Plane"
+        inviter_name = get_name_for_email(user)
+        subject = f"{inviter_name} invited you to join {project.name} on Plane"
 
         context = {
             "email": email,
-            "first_name": user.first_name,
+            "first_name": inviter_name,
             "project_name": project.name,
             "invitation_url": abs_url,
             "current_site": current_site,
         }
 
         html_content = render_to_string("emails/invitations/project_invitation.html", context)
-
-        project_member_invite.message = generate_plain_text_from_html(html_content)
-        project_member_invite.save()
 
         send_mail("project_invitation", email, subject, html_content, task=self)
         return

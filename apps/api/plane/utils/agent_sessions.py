@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from plane.db.models import AgentInboxMessage, AgentSession, APIToken, IssueAssignee, WorkItemClaim, WorkspaceBot
 from plane.utils import agent_inbox
+from plane.utils.issue_visibility import visible_issues_q
 
 SESSION_TOKEN_DAYS = 30
 AWAY_AFTER = timedelta(minutes=30)
@@ -197,12 +198,13 @@ def hand_over_to(session):
     """Open items assigned to an ended session of the same bot and primary dir move to this session, which is told.
 
     Runs when a session registers: the item shows "waiting for a session" until the next session of that repository
-    starts. Returns the rows that moved.
+    starts. An item the bot may not open (a guest's rule) stays where it is. Returns the rows that moved.
     """
     if not session.primary_dir:
         return []
     rows = list(
         IssueAssignee.objects.filter(
+            visible_issues_q(session.bot.user, prefix="issue__"),
             agent_session__bot_id=session.bot_id,
             agent_session__primary_dir=session.primary_dir,
             agent_session__status=AgentSession.Status.ENDED,

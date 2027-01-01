@@ -19,6 +19,7 @@ def promote(instance, user):
         return InstanceAdmin.objects.create(instance=instance, user=user, role=ADMIN_ROLE), True
     if admin.deleted_at is None:
         return admin, False
-    admin.deleted_at, admin.role = None, ADMIN_ROLE
-    admin.save(update_fields=["deleted_at", "role", "updated_at"])
+    # An admin added again is not the one the setup form made, whatever the row was before
+    admin.deleted_at, admin.role, admin.is_setup_admin = None, ADMIN_ROLE, False
+    admin.save(update_fields=["deleted_at", "role", "is_setup_admin", "updated_at"])
     return admin, True

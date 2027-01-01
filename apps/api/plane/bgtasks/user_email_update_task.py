@@ -9,18 +9,32 @@ from celery import shared_task
 from django.template.loader import render_to_string
 
 # Module imports
+from plane.authentication.utils.email_change import is_current_address_code_live
 from plane.utils.exception_logger import log_exception
 from plane.utils.mail import MAIL_TASK, TransientMailError, send_mail
 
 
 @shared_task(**MAIL_TASK)
-def send_email_update_magic_code(self, email, token):
-    try:
-        # Send the mail
-        subject = "Verify your new email address"
-        context = {"code": token, "email": email}
+def send_email_update_magic_code(self, email, token, new_email=None):
+    """
+    Send a code that confirms an email change.
 
-        html_content = render_to_string("emails/auth/magic_signin.html", context)
+    Args:
+        email: The address the code is sent to
+        token: The code
+        new_email: The address the account would move to; only given when the code goes to the current address
+    """
+    try:
+        # This mail names the new address, so it is dropped if the request was superseded while queued
+        if new_email and not is_current_address_code_live(email, new_email, token):
+            return
+
+        # Send the mail
+        subject = "Confirm your email address change" if new_email else "Verify your new email address"
+        template = "emails/user/email_change_code.html" if new_email else "emails/auth/magic_signin.html"
+        context = {"code": token, "email": email, "new_email": new_email}
+
+        html_content = render_to_string(template, context)
         send_mail("email_change_code", email, subject, html_content, task=self)
         return
     except TransientMailError:

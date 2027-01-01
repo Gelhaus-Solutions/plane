@@ -4,6 +4,7 @@
  * See the LICENSE file for details.
  */
 
+import { AxiosError } from "axios";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // the API the room asks whether the viewer may open the dashboard
@@ -45,7 +46,7 @@ describe("presence rooms", () => {
   });
 
   it("refuses a viewer the API does not show the dashboard", async () => {
-    get.mockRejectedValue(new Error("404"));
+    get.mockRejectedValue(new AxiosError("Not found", undefined, undefined, undefined, { status: 404 } as never));
     await expect(
       authorizePresence({ documentName: ROOM, workspaceSlug: "gelhaus", cookie: "session=1" })
     ).rejects.toMatchObject({ code: "PRESENCE_REFUSED" });

@@ -19,7 +19,7 @@ export default function SettingsLayout() {
         <SettingsNavigation className="hidden md:flex" />
         <main className="relative my-2 mr-2 ml-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-strong bg-surface-1 shadow-e1 md:ml-0">
           <ContentWrapper className="w-full bg-surface-1 md:flex">
-            <div className="size-full overflow-hidden">
+            <div className="flex size-full flex-col overflow-hidden">
               <Outlet />
             </div>
           </ContentWrapper>

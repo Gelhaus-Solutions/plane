@@ -54,4 +54,4 @@ def test_the_list_ands_every_pql_parameter(setup, workspace):
     queries = [f'cycle = "{setup["cycle"].id}"', 'priority = "urgent" OR priority = "high"']
     response = setup["api_client"].get(url, {"pql": queries})
     assert response.status_code == status.HTTP_200_OK, response.data
-    assert [row["id"] for row in response.data["results"]] == [str(setup["inside"].id)]
+    assert [str(row["id"]) for row in response.data["results"]] == [str(setup["inside"].id)]

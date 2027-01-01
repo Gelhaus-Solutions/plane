@@ -32,7 +32,7 @@ from plane.db.models import (
     User,
     WorkspaceMember,
 )
-from plane.utils.epics import derive_health, empty_progress
+from plane.utils.epics import derive_health, empty_progress, make_epic
 from plane.utils.state_groups import default_states
 
 
@@ -164,6 +164,29 @@ class TestEpicList:
         row = session_client.get(f"{base(workspace, project)}/epics/").data[0]
         assert (row["health"], row["health_source"]) == ("at_risk", "update")
         assert row["latest_update"]["body"] == "Parser slips a week."
+
+    @pytest.mark.django_db
+    def test_a_restricted_guests_epic_counts_only_the_work_items_it_may_read(self, workspace, project, states):
+        guest = User.objects.create(email="guest@plane.so", username="guest_user")
+        WorkspaceMember.objects.create(workspace=workspace, member=guest, role=5)
+        ProjectMember.objects.create(project=project, member=guest, role=5, is_active=True)
+        epic = Issue.objects.create(name="Mine", project=project)
+        make_epic(epic)
+        make_child(project, epic, states["Todo"], name="Hidden")
+        make_child(project, epic, states["Todo"], name="Own")
+        Issue.objects.filter(name__in=("Mine", "Own")).update(created_by=guest)
+        client = APIClient()
+        client.force_authenticate(user=guest)
+        urls = (f"{base(workspace, project)}/epics/", f"{base(workspace, project)}/epics/{epic.id}/")
+
+        def totals():
+            rows, page = (client.get(url).data for url in urls)
+            across = client.get(f"/api/workspaces/{workspace.slug}/epics/").data["results"]
+            return [row["progress"]["total"] for row in (rows[0], page, across[0])]
+
+        assert totals() == [1, 1, 1]
+        Project.objects.filter(pk=project.pk).update(guest_view_all_features=True)
+        assert totals() == [2, 2, 2]
 
     @pytest.mark.django_db
     def test_a_restricted_guest_reads_no_updates_of_an_epic_it_did_not_create(self, session_client, workspace, project):

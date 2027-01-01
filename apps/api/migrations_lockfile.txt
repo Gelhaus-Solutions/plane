@@ -4,6 +4,6 @@
 # A merge conflict here means another PR added a migration to the same app first:
 # merge preview, delete your migration, and run makemigrations again.
 
-db: 0142_relation_removal_identifier
+db: 0143_merge_upstream_preview_2026_12
 
-license: 0008_drop_instance_metrics_task
+license: 0009_merge_upstream_preview_2026_12

@@ -119,7 +119,10 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
       if (currentUserProfile?.id && isUserOnboard) {
         return <Redirect to={getWorkspaceRedirectionUrl()} />;
       } else {
-        return <Redirect to="/onboarding" />;
+        // A new account still follows next_path: an invite link is a public
+        // page, and accepting the invite there is what gives the user a
+        // workspace before onboarding. Private pages send them on to /onboarding.
+        return <Redirect to={nextPath && isValidURL(nextPath) ? nextPath : "/onboarding"} />;
       }
     }
   }
@@ -138,8 +141,9 @@ export const AuthenticationWrapper = observer(function AuthenticationWrapper(pro
     if (!currentUser?.id) {
       return <Redirect to={`/${pathname ? `?next_path=${pathname}` : ``}`} />;
     } else {
-      if (currentUser && !currentUser?.is_password_autoset && currentUserProfile?.id && isUserOnboard) {
-        return <Redirect to={getWorkspaceRedirectionUrl()} />;
+      // a user who already has a password has nothing to set: the store skips the request, so the form would fake a success
+      if (!currentUser.is_password_autoset) {
+        return <Redirect to={currentUserProfile?.id && isUserOnboard ? getWorkspaceRedirectionUrl() : "/onboarding"} />;
       } else return <>{children}</>;
     }
   }

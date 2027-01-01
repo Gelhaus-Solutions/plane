@@ -47,6 +47,7 @@ from plane.db.models import (
     UserRecentVisit,
 )
 from plane.utils.error_codes import ERROR_CODES
+from plane.utils.live_access import refresh_live_page_access
 from plane.utils.order_queryset import PAGE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.utils.uuid import is_valid_uuid
 
@@ -60,19 +61,25 @@ from plane.app.permissions import ProjectPagePermission
 
 
 def unarchive_archive_page_and_descendants(page_id, archived_at):
-    # Your SQL query
+    """Archive or restore a page and every page nested under it, and have the live servers check their open
+    connections again."""
     sql = """
     WITH RECURSIVE descendants AS (
         SELECT id FROM pages WHERE id = %s
-        UNION ALL
+        -- UNION, not UNION ALL: it drops ids already seen, so a parent loop ends instead of recursing forever
+        UNION
         SELECT pages.id FROM pages, descendants WHERE pages.parent_id = descendants.id
     )
-    UPDATE pages SET archived_at = %s WHERE id IN (SELECT id FROM descendants);
+    UPDATE pages SET archived_at = %s WHERE id IN (SELECT id FROM descendants) RETURNING id;
     """
 
     # Execute the SQL query
     with connection.cursor() as cursor:
         cursor.execute(sql, [page_id, archived_at])
+        changed = [row[0] for row in cursor.fetchall()]
+
+    for changed_id in changed:
+        refresh_live_page_access(changed_id)
 
 
 class PageViewSet(BaseViewSet):
@@ -188,13 +195,47 @@ class PageViewSet(BaseViewSet):
             if page.is_locked:
                 return Response({"error": "Page is locked"}, status=status.HTTP_400_BAD_REQUEST)
 
+            if page.archived_at:
+                return Response(
+                    {
+                        "error_code": ERROR_CODES["PAGE_ARCHIVED"],
+                        "error_message": "PAGE_ARCHIVED",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             parent = request.data.get("parent", None)
             if parent:
-                _ = Page.objects.get(
+                parent_page = Page.objects.get(
                     pk=parent,
                     workspace__slug=slug,
                     projects__id=project_id,
                     project_pages__deleted_at__isnull=True,
+                )
+                # The new parent can't be the page itself or one of its descendants, or the tree becomes a loop
+                ancestor_id, seen = parent_page.id, set()
+                while ancestor_id and ancestor_id not in seen:
+                    if ancestor_id == page.id:
+                        return Response(
+                            {"error": "A page cannot be nested under itself or its own sub-pages"},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    seen.add(ancestor_id)
+                    ancestor_id = Page.all_objects.filter(pk=ancestor_id).values_list("parent_id", flat=True).first()
+
+            # Re-parenting decides which pages an archive cascades to, so it follows the
+            # archive rule: only the page owner or a project admin may change the parent.
+            if (
+                "parent" in request.data
+                and str(request.data.get("parent") or "") != str(page.parent_id or "")
+                and request.user.id != page.owned_by_id
+                and ProjectMember.objects.filter(
+                    project_id=project_id, member=request.user, is_active=True, role__lte=15
+                ).exists()
+            ):
+                return Response(
+                    {"error": "Only the owner or admin can change the parent of the page"},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             # Only update access if the page owner is the requesting  user
@@ -206,8 +247,11 @@ class PageViewSet(BaseViewSet):
 
             serializer = PageDetailSerializer(page, data=request.data, partial=True)
             page_description = page.description_html
+            page_access = page.access
             if serializer.is_valid():
                 serializer.save()
+                if page.access != page_access:
+                    refresh_live_page_access(page_id)
                 # capture the page transaction
                 if request.data.get("description_html"):
                     page_transaction.delay(
@@ -255,8 +299,21 @@ class PageViewSet(BaseViewSet):
             project_pages__deleted_at__isnull=True,
         )
 
+        # only the owner or an admin can lock the page, as for archive
+        if (
+            ProjectMember.objects.filter(
+                project_id=project_id, member=request.user, is_active=True, role__lte=15
+            ).exists()
+            and request.user.id != page.owned_by_id
+        ):
+            return Response(
+                {"error": "Only the owner or admin can lock the page"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         page.is_locked = True
         page.save()
+        refresh_live_page_access(page_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def unlock(self, request, slug, project_id, page_id):
@@ -269,6 +326,7 @@ class PageViewSet(BaseViewSet):
 
         page.is_locked = False
         page.save()
+        refresh_live_page_access(page_id)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -290,6 +348,7 @@ class PageViewSet(BaseViewSet):
 
         page.access = access
         page.save()
+        refresh_live_page_access(page_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def list(self, request, slug, project_id):
@@ -406,6 +465,7 @@ class PageViewSet(BaseViewSet):
         ).update(parent=None)
 
         page.delete()
+        refresh_live_page_access(page_id)
         # Delete the user favorite page
         UserFavorite.objects.filter(
             project=project_id,
@@ -596,9 +656,6 @@ class PageDuplicateEndpoint(BaseAPIView):
         if page.access == Page.PRIVATE_ACCESS and page.owned_by_id != request.user.id:
             return Response({"error": "Permission denied"}, status=status.HTTP_403_FORBIDDEN)
 
-        # get all the project ids where page is present
-        project_ids = ProjectPage.objects.filter(page_id=page_id).values_list("project_id", flat=True)
-
         page.pk = None
         page.name = f"{page.name} (Copy)"
         page.description_binary = None
@@ -607,14 +664,14 @@ class PageDuplicateEndpoint(BaseAPIView):
         page.updated_by = request.user
         page.save()
 
-        for project_id in project_ids:
-            ProjectPage.objects.create(
-                workspace_id=page.workspace_id,
-                project_id=project_id,
-                page_id=page.id,
-                created_by_id=page.created_by_id,
-                updated_by_id=page.updated_by_id,
-            )
+        # link the copy only to the project it was duplicated in, where the caller's access was checked
+        ProjectPage.objects.create(
+            workspace_id=page.workspace_id,
+            project_id=project_id,
+            page_id=page.id,
+            created_by_id=page.created_by_id,
+            updated_by_id=page.updated_by_id,
+        )
 
         page_transaction.delay(
             new_description_html=page.description_html,

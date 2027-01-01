@@ -262,6 +262,7 @@ class TestAttribution:
         session, token, _ = register(key, workspace)
         request = RequestFactory().get("/api/v1/x/", HTTP_X_API_KEY=token.token)
         request.agent_session = session
+        request.api_key_authenticated = True
         response = SimpleNamespace(status_code=200, content=b"{}")
         middleware = APITokenLogMiddleware(lambda r: response)
         with mock.patch("plane.middleware.logger.process_logs.delay") as delay:

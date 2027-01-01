@@ -351,7 +351,7 @@ class IssueSerializer(BaseSerializer):
             except IntegrityError:
                 pass
 
-        # Time updation occues even when other related models are updated
+        # Time updation occurs even when other related models are updated
         instance.updated_at = timezone.now()
         return super().update(instance, validated_data)
 
@@ -366,6 +366,7 @@ class IssueSerializer(BaseSerializer):
                         pk__in=IssueAssignee.objects.filter(issue=instance).values_list("assignee_id", flat=True)
                     ),
                     many=True,
+                    context=self.context,
                 ).data
             else:
                 data["assignees"] = [
@@ -434,6 +435,13 @@ class LabelCreateUpdateSerializer(BaseSerializer):
             "updated_at",
             "deleted_at",
         ]
+
+    def validate_parent(self, value):
+        project_id = self.instance.project_id if self.instance else self.context["project_id"]
+        if value and value.project_id != project_id:
+            raise serializers.ValidationError("Parent label must belong to the same project")
+
+        return value
 
 
 class LabelSerializer(BaseSerializer):
@@ -790,6 +798,7 @@ class IssueCommentCreateSerializer(BaseSerializer):
             "edited_at",
         ]
 
+    # Comment create and update both write through this serializer, so the HTML is checked here
     def validate(self, data):
         # the same rules as a description: escaped markup is refused, the rest sanitized
         escaped = escaped_html_error("comment_html", data.get("comment_html"))
@@ -832,15 +841,6 @@ class IssueCommentSerializer(BaseSerializer):
             "updated_at",
         ]
         exclude = ["comment_stripped", "comment_json"]
-
-    def validate(self, data):
-        if "comment_html" in data and data["comment_html"]:
-            is_valid, error_msg, sanitized_html = validate_html_content(data["comment_html"])
-            if not is_valid:
-                raise serializers.ValidationError({"comment_html": "HTML content is not valid"})
-            if sanitized_html is not None:
-                data["comment_html"] = sanitized_html
-        return data
 
 
 class IssueActivitySerializer(BaseSerializer):
@@ -923,7 +923,9 @@ class IssueExpandSerializer(BaseSerializer):
     def get_assignees(self, obj):
         expand = self.context.get("expand", [])
         if "assignees" in expand:
-            return UserLiteSerializer([ia.assignee for ia in obj.issue_assignee.all()], many=True).data
+            return UserLiteSerializer(
+                [ia.assignee for ia in obj.issue_assignee.all()], many=True, context=self.context
+            ).data
         return [ia.assignee_id for ia in obj.issue_assignee.all()]
 
     class Meta:

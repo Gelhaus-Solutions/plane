@@ -47,7 +47,12 @@ export const AuthRoot = observer(function AuthRoot() {
     if (error_code) {
       const errorhandler = authErrorHandler(error_code?.toString() as EAuthenticationErrorCodes);
       if (errorhandler) {
-        if (errorhandler.code === EAuthenticationErrorCodes.AUTHENTICATION_FAILED_SIGN_IN) {
+        if (
+          [
+            EAuthenticationErrorCodes.AUTHENTICATION_FAILED_SIGN_IN,
+            EAuthenticationErrorCodes.PASSWORD_SIGN_IN_LIMITED,
+          ].includes(errorhandler.code)
+        ) {
           setAuthMode(EAuthModes.SIGN_IN);
           setAuthStep(EAuthSteps.PASSWORD);
         }
@@ -133,8 +138,8 @@ export const AuthRoot = observer(function AuthRoot() {
   };
 
   // generating the unique code
-  const generateEmailUniqueCode = async (address: string): Promise<{ code: string } | undefined> => {
-    const payload = { email: address };
+  const generateEmailUniqueCode = async (codeEmail: string): Promise<{ code: string } | undefined> => {
+    const payload = { email: codeEmail };
     return await authService
       .generateUniqueCode(payload)
       .then(() => ({ code: "" }))

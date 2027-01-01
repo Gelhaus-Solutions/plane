@@ -29,7 +29,7 @@ def god(db, create_user):
 
 @pytest.fixture
 def person(db):
-    return User.objects.create(email="person@plane.so", username="person")
+    return User.objects.create(email="person@plane.so", username="person", is_email_verified=True)
 
 
 def events(action):

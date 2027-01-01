@@ -168,11 +168,11 @@ class TestWorkspaceStateGroupsApp:
         assert refused.status_code == status.HTTP_400_BAD_REQUEST
 
     @pytest.mark.django_db
-    def test_board_columns_are_the_groups_a_project_uses(self, workspace, project, waiting):
+    def test_board_columns_are_the_groups_a_project_uses(self, workspace, project, waiting, create_user):
         groups = builtin_state_groups(workspace.id)
 
         in_project = issue_group_values("state__state_group_id", workspace.slug, project_id=project.id)
-        everywhere = issue_group_values("state__state_group_id", workspace.slug)
+        everywhere = issue_group_values("state__state_group_id", workspace.slug, user=create_user)
 
         assert str(waiting.id) not in in_project
         assert in_project[:4] == [str(groups[key].id) for key in ("backlog", "unstarted", "started", "review")]

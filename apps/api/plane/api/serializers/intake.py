@@ -5,7 +5,7 @@
 # Module imports
 from .base import BaseSerializer
 from .issue import IssueExpandSerializer
-from plane.db.models import IntakeIssue, Issue, State, StateGroup
+from plane.db.models import IntakeIssue, Issue, StateGroup
 from plane.utils.project_features import intake_accepted_state
 from plane.utils.timezone_converter import snooze_day_start
 from rest_framework import serializers
@@ -111,6 +111,12 @@ class IntakeIssueUpdateSerializer(BaseSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate_duplicate_to(self, value):
+        # A duplicate can only be a work item of the intake's own project
+        if value and value.project_id != self.instance.project_id:
+            raise serializers.ValidationError("Work item must belong to the same project")
+        return value
 
     def validate(self, attrs):
         """

@@ -18,6 +18,7 @@ import { EditorMentionsRoot } from "@/components/editor/embeds/mentions";
 import { IssueCommentToolbar } from "@/components/editor/lite-text/toolbar";
 // hooks
 import { useEditorConfig, useEditorMention, useMentionedEntityDetails } from "@/hooks/editor";
+import { useUserProfile } from "@/hooks/store/user";
 import { useParseEditorContent } from "@/hooks/use-parse-editor-content";
 // plane web hooks
 import { useEditorFlagging } from "@/hooks/use-editor-flagging";
@@ -97,6 +98,9 @@ export const LiteTextEditor = React.forwardRef(function LiteTextEditor(
     projectId,
   });
   // store hooks
+  const {
+    data: { comment_submit_shortcut },
+  } = useUserProfile();
   // parse content
   const { getEditorMetaData } = useParseEditorContent({
     projectId,
@@ -169,6 +173,7 @@ export const LiteTextEditor = React.forwardRef(function LiteTextEditor(
               "p-2": !editable,
             })}
             extendedEditorProps={{}}
+            submitShortcut={comment_submit_shortcut}
             editorClassName={editorClassName}
             {...rest}
           />

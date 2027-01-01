@@ -1,11 +1,4 @@
 {
-  "command_k": {
-    "empty_state": {
-      "search": {
-        "title": "Không tìm thấy kết quả"
-      }
-    }
-  },
   "sidebar": {
     "more": "Thêm",
     "hide": "Ẩn",
@@ -16,16 +9,12 @@
     "new_work_item": "Mục công việc mới",
     "home": "Trang chủ",
     "inbox": "Hộp thư đến",
-    "workspace": "Không gian làm việc",
     "views": "Chế độ xem",
     "analytics": "Phân tích",
     "work_items": "Mục công việc",
     "cycles": "Chu kỳ",
     "modules": "Mô-đun",
     "intake": "Thu thập",
-    "drafts": "Bản nháp",
-    "favorites": "Yêu thích",
-    "epics": "Epics",
-    "business": "Doanh nghiệp"
+    "drafts": "Bản nháp"
   }
 }

@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 
 # Module imports
 from plane.db.models import User, Workspace, WorkspaceMemberInvite
-from plane.utils.email import generate_plain_text_from_html
+from plane.utils.email import get_name_for_email
 from plane.utils.exception_logger import log_exception
 from plane.utils.mail import MAIL_TASK, TransientMailError, send_mail
 
@@ -32,19 +32,17 @@ def workspace_invitation(self, email, workspace_id, token, current_site, inviter
         abs_url = str(current_site) + relative_link
 
         # Subject of the email
-        subject = f"{user.first_name or user.display_name or user.email} has invited you to join them in {workspace.name} on Plane"  # noqa: E501
+        inviter_name = get_name_for_email(user)
+        subject = f"{inviter_name} has invited you to join them in {workspace.name} on Plane"
 
         context = {
             "email": email,
-            "first_name": user.first_name or user.display_name or user.email,
+            "first_name": inviter_name,
             "workspace_name": workspace.name,
             "abs_url": abs_url,
         }
 
         html_content = render_to_string("emails/invitations/workspace_invitation.html", context)
-
-        workspace_member_invite.message = generate_plain_text_from_html(html_content)
-        workspace_member_invite.save()
 
         send_mail("workspace_invitation", email, subject, html_content, task=self)
         return

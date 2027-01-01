@@ -12,8 +12,8 @@ import { useTranslation } from "@plane/i18n";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@makeplane/propel/components/menu";
 // components
 import { AppSidebarItem } from "@/components/sidebar/sidebar-item";
-import { PlaneVersionNumber } from "@/components/global/version-number";
 // hooks
+import { useInstanceVersionLabel } from "@/hooks/use-instance-version";
 import { usePowerK } from "@/hooks/store/use-power-k";
 
 type HelpMenuRootProps = {
@@ -25,6 +25,7 @@ export const HelpMenuRoot = observer(function HelpMenuRoot({ compact = false }: 
   // store hooks
   const { t } = useTranslation();
   const { toggleShortcutsListModal } = usePowerK();
+  const versionLabel = useInstanceVersionLabel();
   // states
   const [isNeedHelpOpen, setIsNeedHelpOpen] = useState(false);
 
@@ -57,11 +58,7 @@ export const HelpMenuRoot = observer(function HelpMenuRoot({ compact = false }: 
       <MenuContent
         side={compact ? "top" : "bottom"}
         align={compact ? "start" : "end"}
-        footer={
-          <div className="text-11 text-secondary">
-            <PlaneVersionNumber />
-          </div>
-        }
+        footer={versionLabel ? <div className="text-11 text-secondary">{versionLabel}</div> : undefined}
       >
         <MenuItem label={t("keyboard_shortcuts")} onClick={() => toggleShortcutsListModal(true)} />
       </MenuContent>
