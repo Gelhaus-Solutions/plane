@@ -6,9 +6,8 @@
 
 Archiving (POST) or unarchiving (DELETE) a project requires an active
 workspace membership and an active membership of that project with role
-ADMIN or MEMBER, or any active project membership plus workspace ADMIN. A
-workspace member who is not a member of the project, or a project member
-whose workspace membership is inactive, gets 403 on both verbs.
+ADMIN, or any active project membership plus workspace ADMIN, as in the app.
+Everybody else gets 403 on both verbs.
 """
 
 from uuid import uuid4
@@ -88,15 +87,31 @@ class TestProjectArchiveScope:
 
         assert response.status_code == status.HTTP_403_FORBIDDEN, f"got {response.status_code}: {response.data!r}"
 
-    def test_project_member_can_archive_and_unarchive_their_own_project(self, workspace, private_project):
-        """An active project MEMBER (not only ADMIN) can archive and unarchive,
-        matching the app endpoint."""
+    def test_project_member_cannot_archive_or_unarchive(self, workspace, private_project):
         member_user = _make_user("member")
         WorkspaceMember.objects.create(workspace=workspace, member=member_user, role=15, is_active=True)
         ProjectMember.objects.create(
             project=private_project, workspace=workspace, member=member_user, role=15, is_active=True
         )
         client = _client_for(member_user)
+        url = _archive_url(workspace.slug, private_project.id)
+
+        assert client.post(url).status_code == status.HTTP_403_FORBIDDEN
+        private_project.refresh_from_db()
+        assert private_project.archived_at is None
+
+        assert client.delete(url).status_code == status.HTTP_403_FORBIDDEN
+
+    @pytest.mark.parametrize("workspace_role, project_role", [(15, 20), (20, 15)])
+    def test_project_or_workspace_admin_can_archive_and_unarchive(
+        self, workspace, private_project, workspace_role, project_role
+    ):
+        admin = _make_user("admin")
+        WorkspaceMember.objects.create(workspace=workspace, member=admin, role=workspace_role, is_active=True)
+        ProjectMember.objects.create(
+            project=private_project, workspace=workspace, member=admin, role=project_role, is_active=True
+        )
+        client = _client_for(admin)
         url = _archive_url(workspace.slug, private_project.id)
 
         response = client.post(url)

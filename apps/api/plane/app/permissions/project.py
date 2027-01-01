@@ -58,9 +58,9 @@ class ProjectArchiveUnarchivePermission(BasePermission):
 
     Both verbs act on an existing ``project_id``, so they require an active
     workspace membership and an active ProjectMember row on that project with
-    role ADMIN or MEMBER, or any active project membership plus workspace
+    role ADMIN, or any active project membership plus workspace
     ADMIN. The project-role rule matches the app endpoint's
-    ``allow_permission([ROLE.ADMIN, ROLE.MEMBER])``. ProjectBasePermission's
+    ``allow_permission([ROLE.ADMIN])``. ProjectBasePermission's
     POST branch is for project creation and is not used here.
     """
 
@@ -77,7 +77,7 @@ class ProjectArchiveUnarchivePermission(BasePermission):
             workspace__slug=view.workspace_slug,
             member=request.user,
             project_id=view.project_id,
-            role__in=[ROLE.ADMIN.value, ROLE.MEMBER.value],
+            role=ROLE.ADMIN.value,
             is_active=True,
         ).exists():
             return True

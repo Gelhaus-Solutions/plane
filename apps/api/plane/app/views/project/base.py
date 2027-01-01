@@ -43,7 +43,7 @@ from plane.db.models.intake import IntakeIssueStatus
 from plane.utils.state_groups import default_states
 from plane.utils.host import base_host
 from plane.utils.order_queryset import PROJECT_ORDER_BY_ALLOWLIST, sanitize_order_by
-from plane.utils.audit import record
+from plane.utils.audit import project_event, project_values, record, record_changes, record_project_created
 
 
 class ProjectViewSet(BaseViewSet):
@@ -292,6 +292,7 @@ class ProjectViewSet(BaseViewSet):
                 )
 
             State.objects.bulk_create(default_states(serializer.instance, request.user))
+            record_project_created(serializer.instance)
 
             project = self.get_queryset().filter(pk=serializer.data["id"]).first()
 
@@ -352,8 +353,10 @@ class ProjectViewSet(BaseViewSet):
             partial=True,
         )
 
+        before = project_values(project)
         if serializer.is_valid():
             serializer.save()
+            record_changes("project.updated", before=before, after=project_values(project), **project_event(project))
             if intake_view:
                 intake = Intake.objects.filter(project=project, is_default=True).first()
                 if not intake:
@@ -397,12 +400,7 @@ class ProjectViewSet(BaseViewSet):
         ):
             project = Project.objects.get(pk=pk, workspace__slug=slug)
             project.delete()
-            record(
-                "project.deleted",
-                workspace_id=project.workspace_id,
-                target=project,
-                target_label=f"{project.identifier} {project.name}",
-            )
+            record("project.deleted", **project_event(project))
             webhook_activity.delay(
                 event="project",
                 verb="deleted",
@@ -431,19 +429,21 @@ class ProjectViewSet(BaseViewSet):
 
 
 class ProjectArchiveUnarchiveEndpoint(BaseAPIView):
-    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    @allow_permission([ROLE.ADMIN])
     def post(self, request, slug, project_id):
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
         project.archived_at = timezone.now()
         project.save()
+        record("project.archived", **project_event(project))
         UserFavorite.objects.filter(workspace__slug=slug, project=project_id).delete()
         return Response({"archived_at": str(project.archived_at)}, status=status.HTTP_200_OK)
 
-    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    @allow_permission([ROLE.ADMIN])
     def delete(self, request, slug, project_id):
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
         project.archived_at = None
         project.save()
+        record("project.restored", **project_event(project))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -541,6 +541,21 @@ class ProjectFavoritesViewSet(BaseViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+BOARD_FIELDS = (
+    "is_comments_enabled",
+    "is_reactions_enabled",
+    "is_votes_enabled",
+    "is_activity_enabled",
+    "is_disabled",
+    "view_props",
+)
+
+
+def _board_values(board):
+    intake = str(board.intake_id) if board.intake_id else None
+    return {"intake": intake, **{name: getattr(board, name) for name in BOARD_FIELDS}}
+
+
 class DeployBoardViewSet(BaseViewSet):
     permission_classes = [ProjectMemberPermission]
     serializer_class = DeployBoardSerializer
@@ -591,9 +606,10 @@ class DeployBoardViewSet(BaseViewSet):
         if intake and not Intake.objects.filter(pk=intake, project_id=project_id).exists():
             return Response({"error": "Intake is not valid"}, status=status.HTTP_400_BAD_REQUEST)
 
-        project_deploy_board, _ = DeployBoard.objects.get_or_create(
+        project_deploy_board, created = DeployBoard.objects.get_or_create(
             entity_name="project", entity_identifier=project_id, project_id=project_id
         )
+        before = _board_values(project_deploy_board)
         project_deploy_board.intake_id = intake
         project_deploy_board.view_props = view_props
         project_deploy_board.is_votes_enabled = votes
@@ -601,9 +617,26 @@ class DeployBoardViewSet(BaseViewSet):
         project_deploy_board.is_reactions_enabled = reactions
 
         project_deploy_board.save()
+        after, event = _board_values(project_deploy_board), project_event(project_deploy_board.project)
+        if created:
+            record("project.published", after=after, **event)
+        else:
+            record_changes("project.publication_updated", before=before, after=after, **event)
 
         serializer = DeployBoardSerializer(project_deploy_board)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def perform_update(self, serializer):
+        board = serializer.instance
+        before = _board_values(board)
+        serializer.save()
+        record_changes(
+            "project.publication_updated", before=before, after=_board_values(board), **project_event(board.project)
+        )
+
+    def perform_destroy(self, board):
+        board.delete()
+        record("project.unpublished", before=_board_values(board), **project_event(board.project))
 
     @allow_permission([ROLE.ADMIN])
     def partial_update(self, request, *args, **kwargs):
