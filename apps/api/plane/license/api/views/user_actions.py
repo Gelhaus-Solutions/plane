@@ -19,6 +19,7 @@ from plane.bgtasks.forgot_password_task import forgot_password
 from plane.db.models import ProjectMember, Session, User, WorkspaceMember, WorkspaceMemberInvite
 from plane.license.models import InstanceAdmin
 from plane.license.utils.instance_value import get_configuration_value
+from plane.utils.audit import record, record_changes
 from plane.utils.url import contains_url
 
 from .base import BaseAPIView
@@ -75,9 +76,11 @@ class InstanceUserProfileEndpoint(BaseAPIView):
             changes[field] = value.strip()
         if "display_name" in changes and not changes["display_name"]:
             return Response({"error": "display_name cannot be empty"}, status=status.HTTP_400_BAD_REQUEST)
+        before = {field: getattr(user, field) for field in changes}
         for field, value in changes.items():
             setattr(user, field, value)
         user.save(update_fields=[*changes])
+        record_changes("user.updated", before=before, after=changes, target=user, target_label=user.email)
         return Response(_row(user), status=status.HTTP_200_OK)
 
 
@@ -115,6 +118,7 @@ class InstanceUserDeactivateEndpoint(BaseAPIView):
             # Marks the account as deactivated, so sign-in refuses it instead of activating it again
             user.last_logout_time = now
             user.save(update_fields=["is_active", "last_logout_time"])
+            record("user.deactivated", target=user, target_label=user.email)
         return Response(_row(user), status=status.HTTP_200_OK)
 
 
@@ -128,6 +132,7 @@ class InstanceUserReactivateEndpoint(BaseAPIView):
         if not user.is_active:
             user.is_active = True
             user.save(update_fields=["is_active"])
+            record("user.reactivated", target=user, target_label=user.email)
         return Response(_row(user), status=status.HTTP_200_OK)
 
 
@@ -139,6 +144,7 @@ class InstanceUserSignOutEndpoint(BaseAPIView):
         if user is None:
             return _missing()
         ended, _ = Session.objects.filter(user_id=str(user.id)).delete()
+        record("user.signed_out", target=user, target_label=user.email, after={"sessions": ended})
         return Response({"signed_out": ended}, status=status.HTTP_200_OK)
 
 
@@ -156,4 +162,5 @@ class InstanceUserPasswordResetEndpoint(BaseAPIView):
             return Response({"error": "Mail is not set up"}, status=status.HTTP_400_BAD_REQUEST)
         uidb64, token = generate_password_token(user=user)
         forgot_password.delay(user.first_name, user.email, uidb64, token, base_host(request=request, is_app=True))
+        record("user.password_reset_sent", target=user, target_label=user.email)
         return Response({"sent_to": user.email}, status=status.HTTP_202_ACCEPTED)

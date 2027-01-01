@@ -23,6 +23,7 @@ from plane.authentication.adapter.error import (
     AUTHENTICATION_ERROR_CODES,
 )
 from django.middleware.csrf import get_token
+from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache
 from plane.authentication.utils.host import base_host
 from plane.authentication.rate_limit import AuthenticationThrottle
@@ -69,6 +70,7 @@ def save_chosen_password(user, password):
         user.set_password(password)
         user.is_password_autoset = False
         user.save()
+        record("user.password_changed", actor=user, target=user, target_label=user.email, after={"via": "settings"})
     return user
 
 

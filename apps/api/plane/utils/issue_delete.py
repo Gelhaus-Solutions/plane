@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from plane.bgtasks.deletion_task import soft_delete_related_objects
 from plane.db.models import Issue
+from plane.utils.audit import record
 
 
 def detach_sub_issues_not_created_by(issue_id, user_id):
@@ -22,6 +23,15 @@ def detach_sub_issues_not_created_by(issue_id, user_id):
         children.exclude(created_by_id=user_id).update(parent=None, updated_at=timezone.now())
         frontier = [i for i in children.values_list("id", flat=True) if i not in seen]
         seen.update(frontier)
+
+
+def record_deleted(issue):
+    record(
+        "work_item.deleted",
+        workspace_id=issue.workspace_id,
+        target=issue,
+        target_label=f"{issue.project.identifier}-{issue.sequence_id} {issue.name}",
+    )
 
 
 def delete_issue(issue, user_id, is_admin):
@@ -42,4 +52,5 @@ def delete_issue(issue, user_id, is_admin):
             issue.pk,
             sub_issues_created_by=None if is_admin else user_id,
         )
+        record_deleted(issue)
     return bool(deleted)

@@ -21,6 +21,7 @@ from plane.api.serializers import (
 )
 from plane.api.serializers.user import is_workspace_guest
 from plane.db.models import User, Workspace, WorkspaceMember, Project, ProjectMember
+from plane.utils.audit import record, record_changes
 from plane.utils.permissions import ProjectMemberPermission, WorkSpaceAdminPermission, ProjectAdminPermission
 from plane.utils.openapi import (
     WORKSPACE_SLUG_PARAMETER,
@@ -44,6 +45,22 @@ def member_fields(request, slug, serializer_class):
     if is_workspace_guest(request.user, slug):
         fields = [field for field in fields if field != "email"]
     return fields
+
+
+def _audit_values(project_member):
+    return {
+        "role": project_member.role,
+        "is_active": project_member.is_active,
+        "member": str(project_member.member_id),
+    }
+
+
+def _audit_event(project_member):
+    return {
+        "workspace_id": project_member.workspace_id,
+        "target": project_member,
+        "target_label": project_member.member.email,
+    }
 
 
 class WorkspaceMemberAPIEndpoint(BaseAPIView):
@@ -175,7 +192,8 @@ class ProjectMemberListCreateAPIEndpoint(BaseAPIView):
     def post(self, request, slug, project_id):
         serializer = ProjectMemberSerializer(data=request.data, context={"slug": slug})
         serializer.is_valid(raise_exception=True)
-        serializer.save(project_id=project_id)
+        project_member = serializer.save(project_id=project_id)
+        record("project_member.added", after={"role": project_member.role}, **_audit_event(project_member))
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -234,7 +252,15 @@ class ProjectMemberDetailAPIEndpoint(ProjectMemberListCreateAPIEndpoint):
             return Response({"member": ["Member not found in workspace"]}, status=status.HTTP_400_BAD_REQUEST)
         serializer = ProjectMemberSerializer(project_member, data=request.data, partial=True, context={"slug": slug})
         serializer.is_valid(raise_exception=True)
+        before = _audit_values(project_member)
         serializer.save()
+        after = _audit_values(project_member)
+        record_changes(
+            "project_member.role_changed" if after["role"] != before["role"] else "project_member.status_changed",
+            before=before,
+            after=after,
+            **_audit_event(project_member),
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
@@ -249,6 +275,7 @@ class ProjectMemberDetailAPIEndpoint(ProjectMemberListCreateAPIEndpoint):
         project_member = ProjectMember.objects.get(project_id=project_id, workspace__slug=slug, pk=pk)
         project_member.is_active = False
         project_member.save()
+        record("project_member.removed", before={"role": project_member.role}, **_audit_event(project_member))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

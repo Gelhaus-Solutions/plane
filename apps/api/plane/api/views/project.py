@@ -40,6 +40,7 @@ from plane.db.models import (
 )
 from plane.bgtasks.webhook_task import model_activity, webhook_activity
 from plane.utils.state_groups import default_states
+from plane.utils.audit import project_event, project_values, record, record_changes, record_project_created
 from plane.utils.exception_logger import log_exception
 from .base import BaseAPIView
 from plane.utils.host import base_host
@@ -281,6 +282,7 @@ class ProjectListCreateAPIEndpoint(BaseAPIView):
                         )
 
                     State.objects.bulk_create(default_states(serializer.instance, request.user))
+                    record_project_created(serializer.instance)
 
                     # Same as PATCH: intake work items need the project's default intake to exist.
                     if serializer.instance.intake_view:
@@ -593,8 +595,12 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
                 partial=True,
             )
 
+            before = project_values(project)
             if serializer.is_valid():
                 serializer.save()
+                record_changes(
+                    "project.updated", before=before, after=project_values(project), **project_event(project)
+                )
                 if serializer.data["intake_view"]:
                     intake = Intake.objects.filter(project=project, is_default=True).first()
                     if not intake:
@@ -654,6 +660,7 @@ class ProjectDetailAPIEndpoint(BaseAPIView):
         # Delete the user favorite cycle
         UserFavorite.objects.filter(entity_type="project", entity_identifier=pk, project_id=pk).delete()
         project.delete()
+        record("project.deleted", **project_event(project))
         webhook_activity.delay(
             event="project",
             verb="deleted",
@@ -698,6 +705,7 @@ class ProjectArchiveUnarchiveAPIEndpoint(BaseAPIView):
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
         project.archived_at = timezone.now()
         project.save()
+        record("project.archived", **project_event(project))
         UserFavorite.objects.filter(workspace__slug=slug, project=project_id).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -722,6 +730,7 @@ class ProjectArchiveUnarchiveAPIEndpoint(BaseAPIView):
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
         project.archived_at = None
         project.save()
+        record("project.restored", **project_event(project))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

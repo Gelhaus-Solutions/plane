@@ -76,7 +76,7 @@ from plane.utils.grouper import (
     issue_queryset_grouper,
 )
 from plane.utils.host import base_host
-from plane.utils.issue_delete import delete_issue
+from plane.utils.issue_delete import delete_issue, record_deleted
 from plane.utils.serializers import writable_data
 from plane.utils.issue_filters import issue_filters
 from plane.utils.order_queryset import order_issue_queryset
@@ -827,6 +827,8 @@ class BulkDeleteIssuesEndpoint(BaseAPIView):
             )
             CycleIssue.objects.filter(issue_id__in=deleted_issue_ids).delete()
             ModuleIssue.objects.filter(issue_id__in=deleted_issue_ids).delete()
+            for issue in Issue.all_objects.filter(pk__in=deleted_issue_ids).select_related("project"):
+                record_deleted(issue)
         total_issues = len(deleted_issue_ids)
 
         current_site = base_host(request=request, is_app=True)
