@@ -66,6 +66,8 @@ def call(ctx, method, path, query=None, body=None):
         match = resolve(url)
     except Resolver404:
         return ApiResult(404, {"error": f"No such API route: {url}"})
+    # As the request handler does: some serializers and the cache read the workspace from here
+    request.resolver_match = match
     response = match.func(request, *match.args, **match.kwargs)
     if hasattr(response, "render"):
         response.render()

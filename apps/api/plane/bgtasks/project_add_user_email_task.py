@@ -10,6 +10,7 @@ from django.template.loader import render_to_string
 
 # Module imports
 from plane.db.models import ProjectMember, User
+from plane.utils.email import get_name_for_email
 from plane.utils.exception_logger import log_exception
 from plane.utils.mail import MAIL_TASK, TransientMailError, send_mail
 
@@ -19,7 +20,7 @@ def project_add_user_email(self, current_site, project_member_id, invitor_id):
     try:
         # Get the invitor
         invitor = User.objects.get(pk=invitor_id)
-        inviter_first_name = invitor.first_name
+        inviter_first_name = get_name_for_email(invitor)
         # Get the project member
         project_member = ProjectMember.objects.get(pk=project_member_id)
         # Bots have no mailbox

@@ -1,11 +1,4 @@
 {
-  "command_k": {
-    "empty_state": {
-      "search": {
-        "title": "Sonuç bulunamadı"
-      }
-    }
-  },
   "sidebar": {
     "more": "Daha fazla",
     "hide": "Gizle",
@@ -16,16 +9,12 @@
     "new_work_item": "Yeni iş öğesi",
     "home": "Ana Sayfa",
     "inbox": "Gelen Kutusu",
-    "workspace": "Çalışma Alanı",
     "views": "Görünümler",
     "analytics": "Analizler",
     "work_items": "İş öğeleri",
     "cycles": "Döngüler",
     "modules": "Modüller",
     "intake": "Talep",
-    "drafts": "Taslaklar",
-    "favorites": "Favoriler",
-    "epics": "Epiks",
-    "business": "Biznis"
+    "drafts": "Taslaklar"
   }
 }

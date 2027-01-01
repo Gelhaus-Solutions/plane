@@ -5,6 +5,7 @@
  */
 
 import { Database as HocuspocusDatabase } from "@hocuspocus/extension-database";
+import type { beforeUnloadDocumentPayload, onDisconnectPayload } from "@hocuspocus/server";
 // plane imports
 import {
   getAllDocumentFormatsFromDocumentEditorBinaryData,
@@ -15,6 +16,7 @@ import { logger } from "@plane/logger";
 // lib
 import { AppError } from "@/lib/errors";
 import { isPresenceRoom } from "@/lib/presence";
+import { failedSaves, keepFailedSave, recordFailedSave } from "@/lib/failed-saves";
 // services
 import { getPageService } from "@/services/page/handler";
 // type
@@ -23,6 +25,7 @@ import { ForceCloseReason, CloseCode } from "@/types/admin-commands";
 import { broadcastError } from "@/utils/broadcast-error";
 // force close utility
 import { forceCloseDocumentAcrossServers } from "./force-close-handler";
+import { Redis } from "./redis";
 
 const fetchDocument = async ({ context, documentName: pageId, instance }: FetchPayloadWithContext) => {
   // a presence room has nothing to load
@@ -72,12 +75,8 @@ const fetchDocument = async ({ context, documentName: pageId, instance }: FetchP
   }
 };
 
-const storeDocument = async ({
-  context,
-  state: pageBinaryData,
-  documentName: pageId,
-  instance,
-}: StorePayloadWithContext) => {
+const storeDocument = async ({ state: pageBinaryData, ...save }: StorePayloadWithContext) => {
+  const { context, document, documentName: pageId, instance } = save;
   // nor anything to save
   if (isPresenceRoom(pageId)) return;
   try {
@@ -94,6 +93,7 @@ const storeDocument = async ({
       description_json: contentJSON,
     };
     await service.updateDescriptionBinary(pageId, payload);
+    failedSaves.delete(document);
   } catch (error) {
     const appError = new AppError(error, { context: { pageId } });
     logger.error("Error in updating document:", appError);
@@ -115,8 +115,10 @@ const storeDocument = async ({
       errorMessage = "Unable to save the page. Please try again.";
     }
 
-    // Broadcast error to frontend for user document types
-    await broadcastError(instance, pageId, errorMessage, "store", context, errorCode, shouldDisconnect);
+    // Broadcast error to frontend for user document types, once for a save that is retried until it works
+    if (shouldDisconnect || !failedSaves.get(document)?.error) {
+      await broadcastError(instance, pageId, errorMessage, "store", context, errorCode, shouldDisconnect);
+    }
 
     // If we should disconnect, close connections and unload document
     if (shouldDisconnect) {
@@ -127,6 +129,7 @@ const storeDocument = async ({
       const closeCode = errorCode === "content_too_large" ? CloseCode.DOCUMENT_TOO_LARGE : CloseCode.FORCE_CLOSE;
 
       // force close connections and unload document
+      failedSaves.delete(document);
       await forceCloseDocumentAcrossServers(instance, pageId, reason, closeCode);
 
       // Don't throw after force close - document is already unloaded
@@ -134,12 +137,27 @@ const storeDocument = async ({
       return;
     }
 
-    throw appError;
+    recordFailedSave(save, appError);
+    // The Redis extension only gives its save lock back after a successful save, and skips every save until it expires.
+    await instance.configuration.extensions.find((ext) => ext instanceof Redis)?.afterStoreDocument(save);
+    // An error with a message leaves Hocuspocus 3.4.4 waiting for this save forever, so that it never saves the page
+    // again. One without a message ends the save, and the next one saves everything.
+    // oxlint-disable-next-line preserve-caught-error -- the original request error can hold the user's cookie
+    throw new Error("", { cause: appError });
   }
 };
 
 export class Database extends HocuspocusDatabase {
   constructor() {
     super({ fetch: fetchDocument, store: storeDocument });
+  }
+
+  async onDisconnect({ document }: onDisconnectPayload) {
+    keepFailedSave(document);
+  }
+
+  /** Throwing keeps the page in memory. Must run before TitleSyncExtension's hook, which ends its title updates. */
+  async beforeUnloadDocument({ document }: beforeUnloadDocumentPayload) {
+    if (failedSaves.has(document)) throw new Error("");
   }
 }

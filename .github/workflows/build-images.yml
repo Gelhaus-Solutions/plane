@@ -147,6 +147,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      # Baked into the backend, which reports it as the version of the instance: the tag of a
+      # release, the number in package.json for any other build.
+      - name: App version
+        id: app
+        env:
+          IS_RELEASE: ${{ needs.setup.outputs.is_release }}
+          VERSION: ${{ needs.setup.outputs.version }}
+        run: |
+          [ "$IS_RELEASE" == "true" ] || VERSION="v$(jq -r .version package.json)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.0.0
 
@@ -172,6 +183,7 @@ jobs:
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch.arch }}
           cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch.arch }},mode=max
           provenance: false
+          build-args: ${{ matrix.image.name == 'plane-backend' && format('APP_VERSION={0}', steps.app.outputs.version) || '' }}
 
       - name: Export digest
         env:

@@ -25,12 +25,18 @@ export const parsePresenceRoom = (documentName: string): TPresenceRoom | null =>
   return match ? { kind: match[1] as TPresenceRoom["kind"], id: match[2] } : null;
 };
 
+export const PRESENCE_REFUSED = "PRESENCE_REFUSED";
+
 class PresenceService extends APIService {
-  /** Whether the API shows the viewer the screen the room is for */
+  /** Whether the API shows the viewer the screen the room is for. An API that does not answer is an error, not a no. */
   async canOpen(room: TPresenceRoom, workspaceSlug: string, cookie: string) {
     return this.get(`/api/workspaces/${workspaceSlug}/dashboards/${room.id}/`, { headers: { Cookie: cookie } })
       .then(() => true)
-      .catch(() => false);
+      .catch((error) => {
+        const appError = new AppError(error);
+        if (![401, 403, 404].includes(appError.statusCode ?? 0)) throw appError;
+        return false;
+      });
   }
 }
 
@@ -50,7 +56,7 @@ export const authorizePresence = async ({
   }
   if (!(await new PresenceService().canOpen(room, workspaceSlug, cookie))) {
     logger.info(`Presence refused for ${documentName}`);
-    throw new AppError("Not allowed in this presence room", { code: "PRESENCE_REFUSED" });
+    throw new AppError("Not allowed in this presence room", { code: PRESENCE_REFUSED });
   }
   return room;
 };

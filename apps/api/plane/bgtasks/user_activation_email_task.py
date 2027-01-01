@@ -10,6 +10,7 @@ from celery import shared_task
 
 # Module imports
 from plane.db.models import User
+from plane.utils.email import get_name_for_email
 from plane.utils.exception_logger import log_exception
 from plane.utils.mail import MAIL_TASK, TransientMailError, send_mail
 
@@ -19,7 +20,7 @@ def user_activation_email(self, current_site, user_id):
     try:
         # Send email to user when account is activated
         user = User.objects.get(id=user_id)
-        subject = f"{user.first_name or user.display_name or user.email} has been activated on Plane"
+        subject = f"{get_name_for_email(user)} has been activated on Plane"
 
         context = {"email": str(user.email), "profile_url": current_site + "/profile"}
 

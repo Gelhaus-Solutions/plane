@@ -11,7 +11,7 @@ from .issue import IssueIntakeSerializer, LabelLiteSerializer, IssueDetailSerial
 from .project import ProjectLiteSerializer
 from .state import StateLiteSerializer
 from .user import UserLiteSerializer
-from plane.db.models import Intake, IntakeIssue, Issue, StateGroup, State
+from plane.db.models import Intake, IntakeIssue, Issue, StateGroup
 from plane.utils.project_features import intake_accepted_state
 from plane.utils.timezone_converter import snooze_day_start
 
@@ -41,6 +41,12 @@ class IntakeIssueSerializer(BaseSerializer):
             "created_by",
         ]
         read_only_fields = ["project", "workspace"]
+
+    def validate_duplicate_to(self, value):
+        # A duplicate can only be a work item of the intake's own project
+        if value and value.project_id != self.instance.project_id:
+            raise serializers.ValidationError("Work item must belong to the same project")
+        return value
 
     def validate(self, attrs):
         """

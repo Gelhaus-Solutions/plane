@@ -24,7 +24,7 @@ function ProjectDetailSettingsLayout({ params }: Route.ComponentProps) {
   return (
     <>
       <SettingsMobileNav hamburgerContent={SettingsNavigation} activePath={getProjectActivePath(pathname) || ""} />
-      <div className="inset-y-0 flex h-full w-full flex-row">
+      <div className="inset-y-0 flex min-h-0 w-full flex-1 flex-row">
         <div className="relative flex size-full">
           <ProjectAuthWrapper workspaceSlug={workspaceSlug} projectId={projectId}>
             <Outlet />

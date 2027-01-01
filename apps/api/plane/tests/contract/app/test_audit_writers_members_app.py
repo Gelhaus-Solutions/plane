@@ -24,7 +24,7 @@ def events(action):
 
 @pytest.mark.django_db
 def test_the_app_creating_a_workspace_is_recorded(session_client, create_user, monkeypatch):
-    monkeypatch.setattr("plane.app.views.workspace.base.workspace_seed.delay", lambda *args: None)
+    monkeypatch.setattr("plane.app.receivers.workspace_seed.delay", lambda *args: None)
     response = session_client.post("/api/workspaces/", {"name": "Mine", "slug": "mine"}, format="json")
     assert response.status_code == 201, response.data
 

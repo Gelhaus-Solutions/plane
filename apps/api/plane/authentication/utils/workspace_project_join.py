@@ -13,11 +13,27 @@ from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache_directly
 
 
+def can_claim_invites_by_email(user):
+    """Whether the invites addressed to the user's email can be claimed without the emailed invite token.
+
+    Only a verified email can. An instance without SMTP cannot verify one, so there the
+    invitee joins with the invite link (and its token) that the admin shares.
+    """
+    return user.is_email_verified
+
+
 def process_workspace_project_invitations(user):
     """This function takes in User and adds him to all workspace and projects that the user has accepted invited of"""
 
+    # Applied on sign-in without the emailed invite token
+    if not can_claim_invites_by_email(user):
+        return
+
     # Check if user has any accepted invites for workspace and add them to workspace
     workspace_member_invites = WorkspaceMemberInvite.objects.filter(email=user.email, accepted=True)
+
+    # Someone who is a member already joins nothing, so the audit log does not say so
+    joined_before = set(WorkspaceMember.objects.filter(member=user).values_list("workspace_id", flat=True))
 
     WorkspaceMember.objects.bulk_create(
         [
@@ -32,17 +48,18 @@ def process_workspace_project_invitations(user):
     )
 
     for workspace_member_invite in workspace_member_invites:
-        record(
-            "workspace_member.added",
-            actor=user,
-            workspace_id=workspace_member_invite.workspace_id,
-            target=WorkspaceMember.objects.filter(
-                workspace_id=workspace_member_invite.workspace_id, member=user
-            ).first(),
-            target_type="WorkspaceMember",
-            target_label=user.email,
-            after={"role": workspace_member_invite.role, "via": "invitation"},
-        )
+        if workspace_member_invite.workspace_id not in joined_before:
+            record(
+                "workspace_member.added",
+                actor=user,
+                workspace_id=workspace_member_invite.workspace_id,
+                target=WorkspaceMember.objects.filter(
+                    workspace_id=workspace_member_invite.workspace_id, member=user
+                ).first(),
+                target_type="WorkspaceMember",
+                target_label=user.email,
+                after={"role": workspace_member_invite.role, "via": "invitation"},
+            )
         invalidate_cache_directly(
             path=f"/api/workspaces/{str(workspace_member_invite.workspace.slug)}/members/",
             url_params=False,
@@ -72,6 +89,7 @@ def process_workspace_project_invitations(user):
         [
             ProjectMember(
                 workspace_id=project_member_invite.workspace_id,
+                project_id=project_member_invite.project_id,
                 role=(project_member_invite.role if project_member_invite.role in [5, 15] else 15),
                 member=user,
                 created_by_id=project_member_invite.created_by_id,

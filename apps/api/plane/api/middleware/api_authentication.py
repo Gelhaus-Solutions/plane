@@ -70,4 +70,6 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
             touch(session)
         request.agent_session = session
         getattr(request, "_request", request).agent_session = session
+        # Mark the underlying Django request, which is the one APITokenLogMiddleware sees
+        getattr(request, "_request", request).api_key_authenticated = True
         return api_token.user, api_token.token

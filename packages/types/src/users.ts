@@ -59,6 +59,8 @@ export interface IUserAccount {
   updated_at: Date;
 }
 
+export type CommentSubmitShortcut = "enter" | "mod_enter";
+
 export type TUserProfile = {
   id: string | undefined;
   user: string | undefined;
@@ -75,6 +77,7 @@ export type TUserProfile = {
   is_tour_completed: boolean;
   use_case: string | undefined;
   language: string;
+  comment_submit_shortcut: CommentSubmitShortcut;
   created_at: Date | string;
   updated_at: Date | string;
   start_of_the_week: EStartOfTheWeek;

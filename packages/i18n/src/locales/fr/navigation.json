@@ -1,11 +1,4 @@
 {
-  "command_k": {
-    "empty_state": {
-      "search": {
-        "title": "Aucun résultat trouvé"
-      }
-    }
-  },
   "sidebar": {
     "more": "Plus",
     "hide": "Masquer",
@@ -16,16 +9,12 @@
     "new_work_item": "Nouvel élément de travail",
     "home": "Accueil",
     "inbox": "Boîte de réception",
-    "workspace": "Espace de travail",
     "views": "Vues",
     "analytics": "Analyses",
     "work_items": "Éléments de travail",
     "cycles": "Cycles",
     "modules": "Modules",
     "intake": "Intake",
-    "drafts": "Brouillons",
-    "favorites": "Favoris",
-    "epics": "Epics",
-    "business": "Business"
+    "drafts": "Brouillons"
   }
 }

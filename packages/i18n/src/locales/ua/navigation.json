@@ -1,11 +1,4 @@
 {
-  "command_k": {
-    "empty_state": {
-      "search": {
-        "title": "Немає результатів"
-      }
-    }
-  },
   "sidebar": {
     "more": "Більше",
     "hide": "Приховати",
@@ -16,16 +9,12 @@
     "new_work_item": "Нова робоча одиниця",
     "home": "Головна",
     "inbox": "Вхідні",
-    "workspace": "Робочий простір",
     "views": "Подання",
     "analytics": "Аналітика",
     "work_items": "Робочі одиниці",
     "cycles": "Цикли",
     "modules": "Модулі",
     "intake": "Надходження",
-    "drafts": "Чернетки",
-    "favorites": "Вибране",
-    "epics": "Епікс",
-    "business": "Бізнес"
+    "drafts": "Чернетки"
   }
 }

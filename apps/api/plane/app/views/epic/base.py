@@ -17,7 +17,7 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 
 # Module imports
-from plane.app.permissions import ROLE, allow_permission
+from plane.app.permissions import ROLE, allow_permission, is_restricted_guest
 from plane.app.serializers import IssueCreateSerializer
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.bgtasks.issue_description_version_task import issue_description_version_task
@@ -104,12 +104,13 @@ def _clean_detail_fields(data, project):
 
 def _epic_detail_payload(epic, user):
     today = timezone.localdate()
-    row = serialize_epics(epic_queryset(pk=epic.pk), today=today)[0]
+    viewer = user if is_restricted_guest(user.id, epic.project_id, epic.workspace.slug) else None
+    row = serialize_epics(epic_queryset(pk=epic.pk), today=today, viewer=viewer)[0]
     row.update(
         {
             "description_html": epic.description_html,
-            "burnup": burnup(epic, today=today),
-            "added_this_month": added_since(epic, month_start(today)),
+            "burnup": burnup(epic, today=today, viewer=viewer),
+            "added_this_month": added_since(epic, month_start(today), viewer=viewer),
             "pace_window_days": PACE_WINDOW_DAYS,
             "needs": needs(epic, user),
             "review_state_ids": review_state_ids(epic.project_id),
@@ -125,9 +126,11 @@ class ProjectEpicsEndpoint(BaseAPIView):
     def get(self, request, slug, project_id):
         project = Project.objects.get(pk=project_id, workspace__slug=slug)
         epics = epic_queryset(project_id=project_id, workspace__slug=slug)
+        viewer = None
         if _guest_only_own(request, slug, project):
             epics = epics.filter(created_by=request.user)
-        return Response(serialize_epics(epics), status=status.HTTP_200_OK)
+            viewer = request.user
+        return Response(serialize_epics(epics, viewer=viewer), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
     def post(self, request, slug, project_id):
@@ -344,7 +347,7 @@ class WorkspaceEpicsEndpoint(BaseAPIView):
             epics = epics.filter(project_id__in=project_ids)
 
         today = timezone.localdate()
-        rows = serialize_epics(epics, today=today)
+        rows = serialize_epics(epics, today=today, viewer=request.user if own_only else None)
         quarter = quarter_start(today)
         stats = {
             "total": len(rows),

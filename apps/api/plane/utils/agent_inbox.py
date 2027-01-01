@@ -14,7 +14,7 @@ import uuid
 
 from bs4 import BeautifulSoup
 from django.db import connection, transaction
-from django.db.models import Max, Q
+from django.db.models import Exists, Max, OuterRef, Q
 from django.utils import timezone
 
 from plane.db.models import (
@@ -28,6 +28,7 @@ from plane.db.models import (
 )
 from plane.utils.agent_session_context import active_session_id
 from plane.utils.exception_logger import log_exception
+from plane.utils.issue_visibility import visible_issues_q
 from plane.utils.provenance import AGENT, ProvenanceResolver, may_wake
 
 # Held across the insert so that ``seq`` follows commit order; a reader past seq N never misses a lower one
@@ -277,10 +278,13 @@ def on_assignment(row, bot, issue, actor=None, author=None):
 
 
 def inbox_for(session, include_acked=False):
-    """What a session may read: its own messages and its bot's queue, minus the queue messages it wrote itself."""
+    """What a session may read: its own messages and its bot's queue, minus the queue messages it wrote itself and
+    those about a work item the bot may not open (a guest's rule), whose title and comment the message quotes."""
     messages = AgentInboxMessage.objects.filter(
         Q(session=session) | Q(session__isnull=True, bot_id=session.bot_id)
     ).exclude(from_session=session)
+    readable = Issue.all_objects.filter(visible_issues_q(session.bot.user), pk=OuterRef("issue_id"))
+    messages = messages.filter(Q(issue__isnull=True) | Exists(readable))
     if not include_acked:
         messages = messages.filter(acked_at__isnull=True)
     return messages

@@ -81,15 +81,18 @@ def epic_queryset(**filters):
     return Issue.issue_objects.filter(type__is_epic=True, **filters)
 
 
-def _children(epic_ids):
-    return Issue.issue_objects.filter(parent_id__in=epic_ids)
+def _children(epic_ids, viewer=None):
+    """The epics' children; with a ``viewer``, only those the viewer may read, so a restricted guest's own epic does
+    not count, or name, the work items hidden from them."""
+    children = Issue.issue_objects.filter(parent_id__in=epic_ids)
+    return children.filter(pk__in=visible_issue_ids(viewer)) if viewer else children
 
 
-def progress_by_epic(epic_ids):
+def progress_by_epic(epic_ids, viewer=None):
     """Counts of each epic's children per bucket, plus the total in scope (everything but cancelled)."""
     review = Q(state__state_group__key="review")
     rows = (
-        _children(epic_ids)
+        _children(epic_ids, viewer)
         .values("parent_id")
         .annotate(
             completed=Count("id", filter=Q(state__group=StateGroup.COMPLETED.value)),
@@ -112,11 +115,11 @@ def empty_progress():
     return {**{key: 0 for key in PROGRESS_KEYS}, "total": 0}
 
 
-def estimates_by_epic(epic_ids):
+def estimates_by_epic(epic_ids, viewer=None):
     """The sum of each epic's children's numeric estimates, in scope (everything but cancelled) and done; epics whose
     children carry no number are left out."""
     rows = (
-        _children(epic_ids)
+        _children(epic_ids, viewer)
         .exclude(state__group=StateGroup.CANCELLED.value)
         .filter(estimate_point__isnull=False)
         .values_list("parent_id", "estimate_point__value", "state__group")
@@ -137,10 +140,10 @@ def estimates_by_epic(epic_ids):
     }
 
 
-def done_since_by_epic(epic_ids, since):
+def done_since_by_epic(epic_ids, since, viewer=None):
     """Children finished since a moment, per epic: the pace."""
     rows = (
-        _children(epic_ids)
+        _children(epic_ids, viewer)
         .filter(state__group=StateGroup.COMPLETED.value, completed_at__gte=since)
         .values("parent_id")
         .annotate(count=Count("id"))
@@ -155,7 +158,7 @@ def latest_update_by_epic(epic_ids):
     return out
 
 
-def working_by_epic(epic_ids):
+def working_by_epic(epic_ids, viewer=None):
     """An open agent claim on one of each epic's children: who works on which item right now."""
     claims = (
         WorkItemClaim.objects.filter(
@@ -166,6 +169,8 @@ def working_by_epic(epic_ids):
         .select_related("issue", "session__bot__user")
         .order_by("-claimed_at")
     )
+    if viewer:
+        claims = claims.filter(issue_id__in=visible_issue_ids(viewer))
     out = {}
     for claim in claims:
         user = claim.session.bot.user
@@ -221,17 +226,17 @@ def serialize_update(update):
     }
 
 
-def serialize_epics(epics, today=None):
+def serialize_epics(epics, today=None, viewer=None):
     """The rows of the epic lists (r4-10, r4-11): the work item, its epic fields, progress and health."""
     today = today or timezone.localdate()
     epics = list(epics.select_related("state").prefetch_related("assignees", "labels").order_by("sequence_id"))
     ids = [epic.id for epic in epics]
-    progress = progress_by_epic(ids)
-    estimates = estimates_by_epic(ids)
+    progress = progress_by_epic(ids, viewer)
+    estimates = estimates_by_epic(ids, viewer)
     since = timezone.now() - timedelta(days=PACE_WINDOW_DAYS)
-    done_recently = done_since_by_epic(ids, since)
+    done_recently = done_since_by_epic(ids, since, viewer)
     updates = latest_update_by_epic(ids)
-    working = working_by_epic(ids)
+    working = working_by_epic(ids, viewer)
     details = {detail.epic_id: detail for detail in EpicDetail.objects.filter(epic_id__in=ids)}
 
     rows = []
@@ -269,11 +274,13 @@ def serialize_epics(epics, today=None):
     return rows
 
 
-def burnup(epic, today=None):
+def burnup(epic, today=None, viewer=None):
     """Scope and done at the start of each of the last four weeks and today, from the children's dates."""
     today = today or timezone.localdate()
     children = list(
-        _children([epic.id]).exclude(state__group=StateGroup.CANCELLED.value).values("created_at", "completed_at")
+        _children([epic.id], viewer)
+        .exclude(state__group=StateGroup.CANCELLED.value)
+        .values("created_at", "completed_at")
     )
     tz = timezone.get_current_timezone()
     points = []
@@ -286,8 +293,8 @@ def burnup(epic, today=None):
     return points
 
 
-def added_since(epic, since):
-    return _children([epic.id]).filter(created_at__gte=since).count()
+def added_since(epic, since, viewer=None):
+    return _children([epic.id], viewer).filter(created_at__gte=since).count()
 
 
 def needs(epic, user):

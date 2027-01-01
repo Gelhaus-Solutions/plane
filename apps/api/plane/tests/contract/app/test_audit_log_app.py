@@ -121,10 +121,12 @@ def test_an_event_names_the_agent_session(workspace, create_user):
     assert (event.actor_kind, event.agent_session_id, event.workspace_id) == ("bot", session.id, workspace.id)
 
 
-def test_an_address_that_is_not_one_is_dropped():
-    factory = RequestFactory()
-    assert _ip(factory.get("/", HTTP_X_FORWARDED_FOR="<script>, 198.51.100.4")) is None
-    assert _ip(factory.get("/", HTTP_X_FORWARDED_FOR="198.51.100.4, 10.0.0.1")) == "198.51.100.4"
+def test_only_the_address_the_proxy_saw_is_recorded():
+    factory = RequestFactory(REMOTE_ADDR="10.0.0.1")
+    # what a client writes into the header itself stands on the left
+    assert _ip(factory.get("/", HTTP_X_FORWARDED_FOR="203.0.113.9, 198.51.100.4")) == "198.51.100.4"
+    assert _ip(factory.get("/", HTTP_X_FORWARDED_FOR="198.51.100.4, <script>")) == "10.0.0.1"
+    assert _ip(factory.get("/", REMOTE_ADDR="unix:")) is None
 
 
 @pytest.mark.django_db

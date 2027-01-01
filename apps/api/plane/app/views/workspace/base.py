@@ -46,7 +46,7 @@ from plane.db.models import (
 from plane.app.permissions import ROLE, allow_permission
 from plane.utils.constants import RESTRICTED_WORKSPACE_SLUGS
 from plane.license.utils.instance_value import get_configuration_value
-from plane.bgtasks.workspace_seed_task import workspace_seed
+from plane.core import signals
 from plane.utils.url import contains_url
 from plane.utils.csv_utils import sanitize_csv_row
 from plane.utils.audit import record
@@ -147,7 +147,10 @@ class WorkSpaceViewSet(BaseViewSet):
                     target=serializer.instance,
                     target_label=serializer.instance.slug,
                 )
-                workspace_seed.delay(serializer.data["id"])
+                # The demo content is queued by a receiver (plane/app/receivers.py)
+                signals.workspace_created.send_robust(
+                    sender=Workspace, workspace=serializer.instance, user=request.user
+                )
 
                 return Response(data, status=status.HTTP_201_CREATED)
             return Response(
@@ -320,6 +323,7 @@ class UserWorkspaceDashboardEndpoint(BaseAPIView):
 
         overdue_issues = Issue.issue_objects.filter(
             ~Q(state__group__in=["completed", "cancelled"]),
+            _visible_issues_q(request.user),
             workspace__slug=slug,
             assignees__in=[request.user],
             target_date__lt=timezone.now(),
@@ -328,6 +332,7 @@ class UserWorkspaceDashboardEndpoint(BaseAPIView):
 
         upcoming_issues = Issue.issue_objects.filter(
             ~Q(state__group__in=["completed", "cancelled"]),
+            _visible_issues_q(request.user),
             start_date__gte=timezone.now(),
             workspace__slug=slug,
             assignees__in=[request.user],

@@ -19,6 +19,7 @@ from plane.db.models import (
 )
 from plane.utils import agent_inbox
 from plane.utils.agent_sessions import SessionError, claim_progress
+from plane.utils.issue_visibility import visible_issues_q
 
 CLOSED_GROUPS = ("completed", "cancelled")
 
@@ -142,8 +143,10 @@ def row_state(row):
 
 
 def work_for(session):
-    """``(named, queue)``: the open items assigned to this session, and the open, unclaimed ones in its bot's queue."""
+    """``(named, queue)``: the open items assigned to this session, and the open, unclaimed ones in its bot's queue.
+    An item the bot may not open (a guest's rule) is in neither."""
     rows = IssueAssignee.objects.filter(
+        visible_issues_q(session.bot.user, prefix="issue__"),
         assignee_id=session.bot.user_id,
         issue__deleted_at__isnull=True,
         issue__archived_at__isnull=True,

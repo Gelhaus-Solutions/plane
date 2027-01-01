@@ -32,7 +32,7 @@ def admin(db, create_user):
 
 
 def person(email, **fields):
-    return User.objects.create(email=email, username=uuid.uuid4().hex, **fields)
+    return User.objects.create(email=email, username=uuid.uuid4().hex, **{"is_email_verified": True, **fields})
 
 
 def listed(client):
