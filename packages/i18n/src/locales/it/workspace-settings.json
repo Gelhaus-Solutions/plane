@@ -34,6 +34,8 @@
         "title": "Membri",
         "add_member": "Aggiungi membro",
         "pending_invites": "Inviti in sospeso",
+        "invitation_expired": "Scaduto",
+        "invitation_expired_title": "Questo invito è scaduto. Chiedine uno nuovo.",
         "invitations_sent_successfully": "Inviti inviati con successo",
         "leave_confirmation": "Sei sicuro di voler lasciare lo spazio di lavoro {workspaceName}? Non avrai più accesso a questo spazio. Questa azione non può essere annullata.",
         "details": {

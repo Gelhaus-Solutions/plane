@@ -34,6 +34,8 @@
         "title": "Anggota",
         "add_member": "Tambah anggota",
         "pending_invites": "Undangan yang tertunda",
+        "invitation_expired": "Kedaluwarsa",
+        "invitation_expired_title": "Undangan ini sudah kedaluwarsa. Mintalah undangan baru.",
         "invitations_sent_successfully": "Undangan berhasil dikirim",
         "leave_confirmation": "Apakah Anda yakin ingin meninggalkan ruang kerja {workspaceName}? Anda tidak akan lagi memiliki akses ke ruang kerja ini. Tindakan ini tidak dapat dibatalkan.",
         "details": {

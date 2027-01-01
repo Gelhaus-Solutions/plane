@@ -25,6 +25,7 @@ from plane.license.utils.instance_value import get_configuration_value
 from plane.settings.storage import S3Storage
 from plane.utils.exception_logger import log_exception
 from plane.utils.host import base_host
+from plane.utils.invitations import open_invites
 from plane.utils.ip_address import get_client_ip
 from plane.authentication.utils.account_claim import end_unverified_access, is_setup_admin
 from plane.authentication.utils.password import is_password_strong
@@ -136,7 +137,7 @@ class Adapter:
         A magic code or OAuth sign-up proves it. A password sign-up does not, so it must carry the
         invite link's token, which reaches the form as next_path.
         """
-        invites = WorkspaceMemberInvite.objects.filter(email=email)
+        invites = open_invites(WorkspaceMemberInvite.objects.filter(email=email))
         if self.user_data.get("user", {}).get("is_password_autoset"):
             return invites.exists()
         next_path = self.request.POST.get("next_path") or ""

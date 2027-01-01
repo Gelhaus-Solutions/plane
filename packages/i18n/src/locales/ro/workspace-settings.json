@@ -34,6 +34,8 @@
         "title": "Membri",
         "add_member": "Adaugă membru",
         "pending_invites": "Invitații în așteptare",
+        "invitation_expired": "Expirată",
+        "invitation_expired_title": "Această invitație a expirat. Cere una nouă.",
         "invitations_sent_successfully": "Invitațiile au fost trimise cu succes",
         "leave_confirmation": "Ești sigur că vrei să părăsești spațiul de lucru {workspaceName}? Nu vei mai avea acces la acest spațiu. Această acțiune este ireversibilă.",
         "details": {

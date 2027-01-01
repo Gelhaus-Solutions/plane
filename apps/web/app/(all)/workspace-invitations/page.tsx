@@ -106,7 +106,7 @@ function WorkspaceInvitationPage() {
   return (
     <AuthenticationWrapper pageType={EPageTypes.PUBLIC}>
       <div className="flex h-full w-full flex-col items-center justify-center px-3">
-        {invitationDetail && !invitationDetail.responded_at ? (
+        {invitationDetail && !invitationDetail.responded_at && !invitationDetail.is_expired ? (
           error ? (
             <EmptyStateDetailed
               align="center"
@@ -126,7 +126,7 @@ function WorkspaceInvitationPage() {
               ]}
             />
           )
-        ) : error || invitationDetail?.responded_at || !invitation_id || !slug ? (
+        ) : error || invitationDetail?.responded_at || invitationDetail?.is_expired || !invitation_id || !slug ? (
           invitationDetail?.accepted ? (
             <EmptyStateDetailed
               align="center"
@@ -148,7 +148,11 @@ function WorkspaceInvitationPage() {
             <EmptyStateDetailed
               align="center"
               assetKey="invalid-link"
-              title="This invitation link is not active anymore."
+              title={
+                invitationDetail?.is_expired && !invitationDetail.responded_at
+                  ? t("workspace_settings.settings.members.invitation_expired_title")
+                  : "This invitation link is not active anymore."
+              }
               description="Your workspace is where you'll create projects, collaborate on your work items, and organize different streams of work in your Plane account."
               customButton={
                 <div className="flex flex-col items-center gap-4">

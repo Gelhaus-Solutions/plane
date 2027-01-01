@@ -11,6 +11,7 @@ itself. An invited address alone is not enough.
 
 import json
 import uuid
+from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -72,6 +73,14 @@ class TestSignUpDisabledInvitee:
 
         assert _error_code(response) is None
         assert User.objects.filter(email=INVITEE_EMAIL).exists()
+
+    def test_an_expired_invite_admits_nobody(self, invite):
+        WorkspaceMemberInvite.objects.filter(pk=invite.pk).update(created_at=timezone.now() - timedelta(days=8))
+
+        response = _password_sign_up(INVITEE_EMAIL, _link(invite, invite.token))
+
+        assert _error_code(response) == "5015"
+        assert not User.objects.filter(email=INVITEE_EMAIL).exists()
 
     @pytest.mark.parametrize("token", [None, "", "wrong-token"])
     def test_password_sign_up_without_the_invite_token_is_rejected(self, invite, token):

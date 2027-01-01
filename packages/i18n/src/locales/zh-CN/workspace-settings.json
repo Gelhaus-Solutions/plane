@@ -34,6 +34,8 @@
         "title": "成员",
         "add_member": "添加成员",
         "pending_invites": "待处理邀请",
+        "invitation_expired": "已过期",
+        "invitation_expired_title": "此邀请已过期。请索取新的邀请。",
         "invitations_sent_successfully": "邀请发送成功",
         "leave_confirmation": "您确定要离开工作区 {workspaceName} 吗？您将无法再访问此工作区。此操作无法撤消。",
         "details": {

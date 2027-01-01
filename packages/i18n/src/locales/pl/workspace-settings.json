@@ -34,6 +34,8 @@
         "title": "Członkowie",
         "add_member": "Dodaj członka",
         "pending_invites": "Oczekujące zaproszenia",
+        "invitation_expired": "Wygasło",
+        "invitation_expired_title": "To zaproszenie wygasło. Poproś o nowe.",
         "invitations_sent_successfully": "Zaproszenia wysłano pomyślnie",
         "leave_confirmation": "Czy na pewno chcesz opuścić przestrzeń {workspaceName}? Stracisz dostęp. Ta akcja jest nieodwracalna.",
         "details": {

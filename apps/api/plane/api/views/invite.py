@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
+# Django imports
+from django.db import transaction
+
 # Third party imports
 from rest_framework.response import Response
 from rest_framework import status
@@ -17,6 +20,8 @@ from drf_spectacular.utils import (
 from plane.api.views.base import BaseViewSet
 from plane.db.models import WorkspaceMemberInvite, Workspace
 from plane.api.serializers import WorkspaceInviteSerializer
+from plane.utils.audit import record, record_changes
+from plane.utils.invitations import expired_invites
 from plane.utils.permissions import WorkspaceOwnerPermission
 from plane.utils.openapi.parameters import WORKSPACE_SLUG_PARAMETER
 
@@ -90,7 +95,19 @@ class WorkspaceInvitationsViewset(BaseViewSet):
         workspace = Workspace.objects.get(slug=slug)
         serializer = WorkspaceInviteSerializer(data=request.data, context={"slug": slug})
         serializer.is_valid(raise_exception=True)
-        serializer.save(workspace=workspace, created_by=request.user)
+        # An expired invite of the same person is replaced, which is how it is sent again
+        with transaction.atomic():
+            expired_invites(
+                WorkspaceMemberInvite.objects.filter(workspace=workspace, email=serializer.validated_data["email"])
+            ).delete()
+            invitation = serializer.save(workspace=workspace, created_by=request.user)
+            record(
+                "workspace_invitation.sent",
+                workspace_id=workspace.id,
+                target=invitation,
+                target_label=invitation.email,
+                after={"role": invitation.role},
+            )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
@@ -120,7 +137,16 @@ class WorkspaceInvitationsViewset(BaseViewSet):
             workspace_member_invite, data=request.data, partial=True, context={"slug": slug}
         )
         serializer.is_valid(raise_exception=True)
+        before = {"role": workspace_member_invite.role}
         serializer.save()
+        record_changes(
+            "workspace_invitation.role_changed",
+            workspace_id=workspace_member_invite.workspace_id,
+            target=workspace_member_invite,
+            target_label=workspace_member_invite.email,
+            before=before,
+            after={"role": workspace_member_invite.role},
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
@@ -151,4 +177,11 @@ class WorkspaceInvitationsViewset(BaseViewSet):
                 data={"error": "Invite already responded", "code": "INVITE_ALREADY_RESPONDED"},
             )
         workspace_member_invite.delete()
+        record(
+            "workspace_invitation.deleted",
+            workspace_id=workspace_member_invite.workspace_id,
+            target=workspace_member_invite,
+            target_label=workspace_member_invite.email,
+            before={"role": workspace_member_invite.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -9,6 +9,7 @@ import jwt
 
 # Django imports
 from django.conf import settings
+from django.db import transaction
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
@@ -19,7 +20,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 # Module imports
-from plane.app.permissions import ROLE, WorkSpaceAdminPermission
+from plane.app.permissions import ROLE, WorkSpaceAdminPermission, allow_permission
 from plane.app.serializers import (
     WorkSpaceMemberInviteSerializer,
     WorkSpaceMemberInvitePublicSerializer,
@@ -30,17 +31,28 @@ from plane.authentication.utils.workspace_project_join import can_claim_invites_
 from plane.bgtasks.workspace_invitation_task import workspace_invitation
 from plane.db.models import User, Workspace, WorkspaceMember, WorkspaceMemberInvite
 from plane.throttles.invite import WorkspaceInviteUserRateThrottle
-from plane.utils.audit import record
+from plane.utils.audit import record, record_changes
 from plane.utils.cache import invalidate_cache, invalidate_cache_directly
 from plane.utils.error_codes import ERROR_CODES
 from plane.utils.host import base_host
+from plane.utils.invitations import INVITE_EXPIRED, expired_invites, invite_expired, open_invites
 from .. import BaseViewSet
 
 MAX_INVITES_PER_REQUEST = 50
 
 
+def _expired_response():
+    return Response(
+        {"error": INVITE_EXPIRED, "error_code": ERROR_CODES["INVITE_EXPIRED"]},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
+
+
 class WorkspaceInvitationsViewset(BaseViewSet):
-    """Endpoint for creating, listing and  deleting workspaces"""
+    """Endpoint for creating, listing and  deleting workspaces
+
+    Members may read the invitations, without their tokens. Sending, changing and deleting them is for admins, as on
+    the members page."""
 
     serializer_class = WorkSpaceMemberInviteSerializer
     model = WorkspaceMemberInvite
@@ -63,6 +75,7 @@ class WorkspaceInvitationsViewset(BaseViewSet):
         ).exists()
         return WorkSpaceMemberInviteSerializer if is_admin else WorkSpaceMemberInvitePublicSerializer
 
+    @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def create(self, request, slug):
         emails = request.data.get("emails", [])
         # Check if email is provided
@@ -146,10 +159,27 @@ class WorkspaceInvitationsViewset(BaseViewSet):
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-        # Create workspace member invite
-        workspace_invitations = WorkspaceMemberInvite.objects.bulk_create(
-            workspace_invitations, batch_size=10, ignore_conflicts=True
-        )
+        # Create workspace member invite; an expired one is replaced, which is how it is sent again
+        with transaction.atomic():
+            expired_invites(
+                WorkspaceMemberInvite.objects.filter(
+                    workspace_id=workspace.id, email__in=[invitation.email for invitation in workspace_invitations]
+                )
+            ).delete()
+            workspace_invitations = WorkspaceMemberInvite.objects.bulk_create(
+                workspace_invitations, batch_size=10, ignore_conflicts=True
+            )
+            # Only what was stored: an address that already has an open invitation is skipped
+            for invitation in WorkspaceMemberInvite.objects.filter(
+                token__in=[invitation.token for invitation in workspace_invitations]
+            ):
+                record(
+                    "workspace_invitation.sent",
+                    workspace_id=workspace.id,
+                    target=invitation,
+                    target_label=invitation.email,
+                    after={"role": invitation.role},
+                )
 
         current_site = base_host(request=request, is_app=True)
 
@@ -165,6 +195,7 @@ class WorkspaceInvitationsViewset(BaseViewSet):
 
         return Response({"message": "Emails sent successfully"}, status=status.HTTP_200_OK)
 
+    @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def partial_update(self, request, slug, pk):
         # SECURITY: only ``role`` is writable; both the current and the new role are capped at the requester's own role.
         if not isinstance(request.data, dict) or set(request.data) != {"role"}:
@@ -185,9 +216,19 @@ class WorkspaceInvitationsViewset(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        before = {"role": workspace_member_invite.role}
         serializer.save()
+        record_changes(
+            "workspace_invitation.role_changed",
+            workspace_id=workspace_member_invite.workspace_id,
+            target=workspace_member_invite,
+            target_label=workspace_member_invite.email,
+            before=before,
+            after={"role": workspace_member_invite.role},
+        )
         return Response(self.get_serializer(workspace_member_invite).data, status=status.HTTP_200_OK)
 
+    @allow_permission([ROLE.ADMIN], level="WORKSPACE")
     def destroy(self, request, slug, pk):
         workspace_member_invite = WorkspaceMemberInvite.objects.get(pk=pk, workspace__slug=slug)
         requesting_user = WorkspaceMember.objects.get(workspace__slug=slug, member=request.user, is_active=True)
@@ -197,6 +238,13 @@ class WorkspaceInvitationsViewset(BaseViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         workspace_member_invite.delete()
+        record(
+            "workspace_invitation.deleted",
+            workspace_id=workspace_member_invite.workspace_id,
+            target=workspace_member_invite,
+            target_label=workspace_member_invite.email,
+            before={"role": workspace_member_invite.role},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -239,6 +287,9 @@ class WorkspaceJoinEndpoint(BaseAPIView):
                 {"error": "You do not have permission to accept this invitation"},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        if workspace_invite.responded_at is None and invite_expired(workspace_invite):
+            return _expired_response()
 
         # If already responded then return error
         if workspace_invite.responded_at is None:
@@ -318,7 +369,7 @@ class UserWorkspaceInvitationsViewSet(BaseViewSet):
 
     def get_queryset(self):
         return self.filter_queryset(
-            super().get_queryset().filter(email=self.request.user.email).select_related("workspace")
+            open_invites(super().get_queryset().filter(email=self.request.user.email)).select_related("workspace")
         )
 
     def list(self, request):
@@ -344,6 +395,11 @@ class UserWorkspaceInvitationsViewSet(BaseViewSet):
         workspace_invitations = WorkspaceMemberInvite.objects.filter(
             pk__in=invitations, email=request.user.email
         ).order_by("-created_at")
+        # The expired ones are not applied; with nothing else chosen the person is told
+        open_invitations = open_invites(workspace_invitations)
+        if workspace_invitations.exists() and not open_invitations.exists():
+            return _expired_response()
+        workspace_invitations = open_invitations
 
         # The workspaces the user is in already: an invitation changes nothing there, so nothing is recorded
         already_in = set(

@@ -30,6 +30,7 @@ from plane.db.models import (
 )
 from plane.db.models.user import INTERNAL_BOT_TYPES
 from plane.utils.constants import RESTRICTED_WORKSPACE_SLUGS
+from plane.utils.invitations import invite_expired
 from plane.utils.url import contains_url
 from plane.utils.content_validator import (
     validate_html_content,
@@ -138,6 +139,10 @@ class WorkspaceMemberAdminSerializer(WorkSpaceMemberSerializer):
 class WorkSpaceMemberInviteSerializer(BaseSerializer):
     workspace = WorkspaceLiteSerializer(read_only=True)
     invite_link = serializers.SerializerMethodField()
+    is_expired = serializers.SerializerMethodField()
+
+    def get_is_expired(self, obj):
+        return invite_expired(obj)
 
     def get_invite_link(self, obj):
         return f"/workspace-invitations/?invitation_id={obj.id}&slug={obj.workspace.slug}&token={obj.token}"
@@ -167,12 +172,17 @@ class WorkSpaceMemberInvitePublicSerializer(BaseSerializer):
     """
 
     workspace = WorkspaceLiteSerializer(read_only=True)
+    is_expired = serializers.SerializerMethodField()
+
+    def get_is_expired(self, obj):
+        return invite_expired(obj)
 
     class Meta:
         model = WorkspaceMemberInvite
         fields = [
             "id",
             "email",
+            "is_expired",
             "workspace",
             "role",
             "accepted",

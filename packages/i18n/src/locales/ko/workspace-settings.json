@@ -34,6 +34,8 @@
         "title": "멤버",
         "add_member": "멤버 추가",
         "pending_invites": "보류 중인 초대",
+        "invitation_expired": "만료됨",
+        "invitation_expired_title": "이 초대는 만료되었습니다. 새 초대를 요청하세요.",
         "invitations_sent_successfully": "초대가 성공적으로 전송되었습니다",
         "leave_confirmation": "작업 공간 {workspaceName}을(를) 떠나시겠습니까? 더 이상 이 작업 공간에 접근할 수 없습니다. 이 작업은 되돌릴 수 없습니다.",
         "details": {

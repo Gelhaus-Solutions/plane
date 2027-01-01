@@ -34,6 +34,8 @@
         "title": "Üyeler",
         "add_member": "Üye ekle",
         "pending_invites": "Bekleyen davetler",
+        "invitation_expired": "Süresi doldu",
+        "invitation_expired_title": "Bu davetin süresi doldu. Yeni bir davet isteyin.",
         "invitations_sent_successfully": "Davetler başarıyla gönderildi",
         "leave_confirmation": "{workspaceName} çalışma alanından ayrılmak istediğinizden emin misiniz? Artık bu çalışma alanına erişiminiz olmayacak. Bu işlem geri alınamaz.",
         "details": {

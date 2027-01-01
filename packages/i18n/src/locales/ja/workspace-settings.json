@@ -34,6 +34,8 @@
         "title": "メンバー",
         "add_member": "メンバーを追加",
         "pending_invites": "承諾待ちの招待",
+        "invitation_expired": "期限切れ",
+        "invitation_expired_title": "この招待は期限切れです。新しい招待を依頼してください。",
         "invitations_sent_successfully": "招待が正常に送信されました",
         "leave_confirmation": "ワークスペース「{workspaceName}」から退出してもよろしいですか？このワークスペースにアクセスできなくなります。この操作は取り消せません。",
         "details": {

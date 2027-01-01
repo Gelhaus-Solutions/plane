@@ -113,7 +113,7 @@ export const WorkspaceInvitationsListItem = observer(function WorkspaceInvitatio
       action: () => void handleCopyText(),
       title: t("common.actions.copy_link"),
       icon: LinkOutline,
-      shouldRender: !!invitationDetails.invite_link,
+      shouldRender: !!invitationDetails.invite_link && !invitationDetails.is_expired,
     },
     {
       key: "remove",
@@ -150,7 +150,11 @@ export const WorkspaceInvitationsListItem = observer(function WorkspaceInvitatio
           </div>
         </div>
         <div className="flex items-center gap-2 text-caption-sm-regular">
-          <Badge variant="warning" size="sm" label={t("common.pending")} />
+          {invitationDetails.is_expired ? (
+            <Badge variant="neutral" size="sm" label={t("workspace_settings.settings.members.invitation_expired")} />
+          ) : (
+            <Badge variant="warning" size="sm" label={t("common.pending")} />
+          )}
           <SelectDropdownPlacementContext.Provider value={ROLE_DROPDOWN_PLACEMENT}>
             <Select<TRoleOption>
               value={roleOptions.find((role) => role.key === invitationDetails.role) ?? null}

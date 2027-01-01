@@ -10,6 +10,7 @@ from rest_framework import serializers
 
 # Module import
 from plane.db.models import Account, FileAsset, Profile, User, Workspace, WorkspaceMemberInvite
+from plane.utils.invitations import open_invites
 from plane.utils.url import contains_url
 
 from .base import BaseSerializer
@@ -128,7 +129,7 @@ class UserMeSettingsSerializer(BaseSerializer):
         read_only_fields = fields
 
     def get_workspace(self, obj):
-        workspace_invites = WorkspaceMemberInvite.objects.filter(email=obj.email).count()
+        workspace_invites = open_invites(WorkspaceMemberInvite.objects.filter(email=obj.email)).count()
 
         # profile
         profile = Profile.objects.get(user=obj)
