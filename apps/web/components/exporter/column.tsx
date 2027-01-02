@@ -100,7 +100,7 @@ export const useExportColumns = () => {
                   variant="primary"
                   size="md"
                   target="_blank"
-                  href={rowData?.url}
+                  href={getFileURL(rowData.url) ?? ""}
                   rel="noopener noreferrer"
                   icon={<Icon icon={DownloadOutline} />}
                   label="Download"

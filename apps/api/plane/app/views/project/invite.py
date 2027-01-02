@@ -34,7 +34,9 @@ from plane.db.models import (
 )
 from plane.db.models.project import ProjectNetwork
 from plane.utils.audit import record
+from plane.utils.error_codes import ERROR_CODES
 from plane.utils.host import base_host
+from plane.utils.invitations import INVITE_EXPIRED, invite_expired
 
 
 class ProjectInvitationsViewset(BaseViewSet):
@@ -65,7 +67,16 @@ class ProjectInvitationsViewset(BaseViewSet):
 
     @allow_permission([ROLE.ADMIN])
     def destroy(self, request, slug, project_id, pk):
-        return super().destroy(request)
+        invitation = self.get_object()
+        invitation.delete()
+        record(
+            "project_invitation.deleted",
+            workspace_id=invitation.workspace_id,
+            target=invitation,
+            target_label=invitation.email,
+            before={"role": invitation.role, "project_id": str(invitation.project_id)},
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @allow_permission([ROLE.ADMIN])
     def create(self, request, slug, project_id):
@@ -236,6 +247,12 @@ class ProjectJoinEndpoint(BaseAPIView):
             return Response(
                 {"error": "You do not have permission to accept this invitation"},
                 status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if project_invite.responded_at is None and invite_expired(project_invite):
+            return Response(
+                {"error": INVITE_EXPIRED, "error_code": ERROR_CODES["INVITE_EXPIRED"]},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if project_invite.responded_at is None:

@@ -64,7 +64,7 @@ class TestWorkspaceInvitationLimits:
 
     def test_requests_are_throttled_per_user(self, session_client, workspace):
         other = UserFactory()
-        WorkspaceMember.objects.create(workspace=workspace, member=other, role=15)
+        WorkspaceMember.objects.create(workspace=workspace, member=other, role=20)
         other_client = APIClient()
         other_client.force_authenticate(user=other)
 

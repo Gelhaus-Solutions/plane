@@ -14,6 +14,7 @@ import re
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from plane.db.models import AgentInboxMessage, AgentSession, APIToken, IssueAssignee, WorkItemClaim, WorkspaceBot
@@ -87,13 +88,15 @@ def _clean(data):
 
 
 def _issue_token(session, key):
+    expired_at = timezone.now() + timedelta(days=SESSION_TOKEN_DAYS)
     return APIToken.objects.create(
         user=session.bot.user,
         user_type=1,
         workspace_id=session.workspace_id,
         label=f"session {session.name}"[:255],
         description=f"Agent session {session.external_id}",
-        expired_at=timezone.now() + timedelta(days=SESSION_TOKEN_DAYS),
+        # Never longer than the key that opened the session
+        expired_at=min(expired_at, key.expired_at) if key.expired_at else expired_at,
         access=key.access,
         allowed_rate_limit=key.allowed_rate_limit,
         agent_session=session,
@@ -109,6 +112,9 @@ def register(key, workspace, data):
     bot = bot_for_key(key, workspace)
     fields = _clean(data)
     now = timezone.now()
+    # The lock makes a revocation at the same moment either see this session or refuse it
+    if APIToken.objects.select_for_update().filter(pk=key.pk, is_active=True).first() is None:
+        raise SessionError("This key has been revoked", forbidden=True)
     parent = None
     parent_id = data.get("parent_external_id")
     if parent_id:
@@ -138,6 +144,7 @@ def register(key, workspace, data):
             setattr(session, field, fields[field])
     session.generation = fields["generation"]
     session.parent = parent or session.parent
+    session.opened_with = key
     session.status = AgentSession.Status.LIVE
     session.last_seen_at = now
     session.ended_at = None
@@ -172,6 +179,20 @@ def end(session, reason="ended"):
     APIToken.objects.filter(agent_session=session, is_active=True).update(is_active=False)
     _end_claims(WorkItemClaim.objects.filter(session=session), WorkItemClaim.EndReason.SESSION_ENDED)
     return session
+
+
+def end_opened_with(key):
+    """End the sessions a bot key opened, when the key is revoked or rotated; returns how many.
+
+    A session that does not know its key (older than the field) ends with any key of its bot.
+    """
+    sessions = AgentSession.objects.filter(bot__user_id=key.user_id).exclude(status=AgentSession.Status.ENDED)
+    sessions = list(
+        sessions.filter(Q(opened_with=key) | Q(opened_with__isnull=True) | Q(pk=key.agent_session_id)).distinct()
+    )
+    for session in sessions:
+        end(session, reason="key_revoked")
+    return len(sessions)
 
 
 def sweep(now=None):

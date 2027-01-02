@@ -45,6 +45,8 @@ class AgentSession(BaseModel):
     model = models.CharField(max_length=255, blank=True)
     harness_version = models.CharField(max_length=64, blank=True)
     parent = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="children")
+    # The bot key that registered it last: revoking the key ends the session. Empty on sessions older than the field
+    opened_with = models.ForeignKey("db.APIToken", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.LIVE)
     started_at = models.DateTimeField()
     last_seen_at = models.DateTimeField()

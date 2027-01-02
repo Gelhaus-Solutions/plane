@@ -34,6 +34,8 @@
         "title": "Členové",
         "add_member": "Přidat člena",
         "pending_invites": "Čekající pozvánky",
+        "invitation_expired": "Vypršela",
+        "invitation_expired_title": "Platnost této pozvánky vypršela. Požádejte o novou.",
         "invitations_sent_successfully": "Pozvánky úspěšně odeslány",
         "leave_confirmation": "Opravdu chcete opustit prostor {workspaceName}? Ztratíte přístup. Akce je nevratná.",
         "details": {

@@ -6,10 +6,16 @@
 from .base import BaseSerializer
 from plane.db.models import ExporterHistory
 from .user import UserLiteSerializer
+from rest_framework import serializers
 
 
 class ExporterHistorySerializer(BaseSerializer):
     initiated_by_detail = UserLiteSerializer(source="initiated_by", read_only=True)
+    url = serializers.SerializerMethodField()
+
+    def get_url(self, obj):
+        # Never the stored value: on exports from earlier versions it is a link to the file itself
+        return obj.download_path if obj.url else None
 
     class Meta:
         model = ExporterHistory

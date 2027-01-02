@@ -34,6 +34,8 @@
         "title": "Mitglieder",
         "add_member": "Mitglied hinzufügen",
         "pending_invites": "Ausstehende Einladungen",
+        "invitation_expired": "Abgelaufen",
+        "invitation_expired_title": "Diese Einladung ist abgelaufen. Bitten Sie um eine neue.",
         "invitations_sent_successfully": "Einladungen erfolgreich versendet",
         "leave_confirmation": "Möchten Sie den Arbeitsbereich {workspaceName} wirklich verlassen? Sie verlieren den Zugriff. Diese Aktion ist nicht umkehrbar.",
         "details": {

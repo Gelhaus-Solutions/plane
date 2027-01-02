@@ -3,7 +3,12 @@
 # See the LICENSE file for details.
 
 # Python imports
+from datetime import timedelta
 from uuid import UUID
+
+# Django imports
+from django.http import HttpResponseRedirect
+from django.utils import timezone
 
 # Third Party imports
 from rest_framework import status
@@ -12,12 +17,18 @@ from rest_framework.response import Response
 from plane.app.permissions import allow_permission, ROLE
 from plane.app.serializers import ExporterHistorySerializer
 from plane.bgtasks.export_task import issue_export_task
-from plane.db.models import ExporterHistory, Project, Workspace
+from plane.db.models import ExporterHistory, Project, ProjectMember, Workspace
+from plane.settings.storage import S3Storage
 from plane.throttles.export import ExportRateThrottle
+from plane.utils.audit import record
 from plane.utils.order_queryset import EXPORTER_HISTORY_ORDER_BY_ALLOWLIST, sanitize_order_by
 
 # Module imports
 from .. import BaseAPIView
+
+# How long an export can be downloaded, and how long the link to the file works once the API has handed it out
+EXPORT_LIFETIME = timedelta(days=7)
+FILE_LINK_SECONDS = 60
 
 
 class ExportIssuesEndpoint(BaseAPIView):
@@ -65,6 +76,13 @@ class ExportIssuesEndpoint(BaseAPIView):
                 provider=provider,
                 type="issue_exports",
             )
+            record(
+                "work_items.exported",
+                workspace_id=workspace.id,
+                target=exporter,
+                target_label=provider,
+                after={"provider": provider, "projects": project_ids},
+            )
 
             issue_export_task.delay(
                 provider=exporter.provider,
@@ -105,3 +123,42 @@ class ExportIssuesEndpoint(BaseAPIView):
                 {"error": "per_page and cursor are required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+
+class ExportIssuesDownloadEndpoint(BaseAPIView):
+    """Download an export: for the person who made it, while they may still see every project in it."""
+
+    def may_still_see(self, exporter, user):
+        memberships = ProjectMember.objects.filter(
+            member=user, workspace_id=exporter.workspace_id, project_id__in=exporter.project or [], is_active=True
+        )
+        restricted = memberships.filter(role=ROLE.GUEST.value, project__guest_view_all_features=False)
+        own_items_only = (exporter.filters or {}).get("own_items_only", [])
+        readable = memberships.exclude(pk__in=restricted.exclude(project_id__in=own_items_only).values("pk"))
+        return set(exporter.project or []) <= set(readable.values_list("project_id", flat=True))
+
+    @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER], level="WORKSPACE")
+    def get(self, request, slug, pk):
+        exporter = (
+            ExporterHistory.objects.filter(
+                pk=pk,
+                workspace__slug=slug,
+                type="issue_exports",
+                initiated_by=request.user,
+                status="completed",
+                created_at__gt=timezone.now() - EXPORT_LIFETIME,
+            )
+            .exclude(key="")
+            .first()
+        )
+        if exporter is None:
+            return Response({"error": "Export not found"}, status=status.HTTP_404_NOT_FOUND)
+        if not self.may_still_see(exporter, request.user):
+            return Response(
+                {"error": "You no longer have access to every project in this export"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        file_link = S3Storage(request=request).generate_presigned_url(
+            exporter.key, expiration=FILE_LINK_SECONDS, filename=exporter.key.rsplit("/", 1)[-1]
+        )
+        return HttpResponseRedirect(file_link)

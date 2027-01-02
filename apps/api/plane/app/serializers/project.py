@@ -29,6 +29,7 @@ from plane.db.models.user import INTERNAL_BOT_TYPES
 from plane.utils.content_validator import (
     validate_html_content,
 )
+from plane.utils.invitations import invite_expired
 from plane.utils.serializers import validate_auto_close_state
 
 
@@ -267,11 +268,16 @@ class ProjectMemberInvitePublicSerializer(BaseSerializer):
 
     project = ProjectLiteSerializer(read_only=True)
     workspace = WorkspaceLiteSerializer(read_only=True)
+    is_expired = serializers.SerializerMethodField()
+
+    def get_is_expired(self, obj):
+        return invite_expired(obj)
 
     class Meta:
         model = ProjectMemberInvite
         fields = [
             "id",
+            "is_expired",
             "project",
             "workspace",
             "role",

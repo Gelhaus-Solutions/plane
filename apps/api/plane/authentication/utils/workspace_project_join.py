@@ -11,6 +11,7 @@ from plane.db.models import (
 )
 from plane.utils.audit import record
 from plane.utils.cache import invalidate_cache_directly
+from plane.utils.invitations import open_invites
 
 
 def can_claim_invites_by_email(user):
@@ -30,7 +31,7 @@ def process_workspace_project_invitations(user):
         return
 
     # Check if user has any accepted invites for workspace and add them to workspace
-    workspace_member_invites = WorkspaceMemberInvite.objects.filter(email=user.email, accepted=True)
+    workspace_member_invites = open_invites(WorkspaceMemberInvite.objects.filter(email=user.email, accepted=True))
 
     # Someone who is a member already joins nothing, so the audit log does not say so
     joined_before = set(WorkspaceMember.objects.filter(member=user).values_list("workspace_id", flat=True))
@@ -68,7 +69,7 @@ def process_workspace_project_invitations(user):
         )
 
     # Check if user has any project invites
-    project_member_invites = ProjectMemberInvite.objects.filter(email=user.email, accepted=True)
+    project_member_invites = open_invites(ProjectMemberInvite.objects.filter(email=user.email, accepted=True))
 
     # Add user to workspace
     WorkspaceMember.objects.bulk_create(

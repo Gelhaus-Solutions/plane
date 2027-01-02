@@ -34,6 +34,8 @@
         "title": "Участники",
         "add_member": "Добавить участника",
         "pending_invites": "Ожидающие приглашения",
+        "invitation_expired": "Истекло",
+        "invitation_expired_title": "Срок действия приглашения истёк. Попросите новое.",
         "invitations_sent_successfully": "Приглашения отправлены",
         "leave_confirmation": "Подтвердите выход из пространства {workspaceName}. Доступ будет утрачен. Это действие нельзя отменить.",
         "details": {

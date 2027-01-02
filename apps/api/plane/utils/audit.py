@@ -100,6 +100,42 @@ def record(
     return event
 
 
+def record_changes(action, *, before, after, **event):
+    """Add an event that holds only the fields that changed, and none when nothing did."""
+    changed = [name for name in after if before[name] != after[name]]
+    if not changed:
+        return None
+    return record(
+        action,
+        before={name: before[name] for name in changed},
+        after={name: after[name] for name in changed},
+        **event,
+    )
+
+
+PROJECT_FIELDS = ("name", "identifier", "network", "guest_view_all_features")
+
+
+def project_values(project):
+    """What decides who sees a project and how it is called, for ``before`` and ``after``."""
+    return {name: getattr(project, name) for name in PROJECT_FIELDS}
+
+
+def project_event(project):
+    """The keywords of ``record()`` for an event about a project."""
+    return {
+        "workspace_id": project.workspace_id,
+        "target": project,
+        "target_label": f"{project.identifier} {project.name}",
+    }
+
+
+def record_project_created(project):
+    """The lead is named because creating the project also makes them a member of it."""
+    lead = str(project.project_lead_id) if project.project_lead_id else None
+    record("project.created", after={**project_values(project), "project_lead": lead}, **project_event(project))
+
+
 # ------------------------------------------------------------------ reading it back
 
 FILTERS = {

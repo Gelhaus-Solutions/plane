@@ -34,6 +34,8 @@
         "title": "წევრები",
         "add_member": "წევრის დამატება",
         "pending_invites": "მომლოდინე მოწვევები",
+        "invitation_expired": "ვადაგასული",
+        "invitation_expired_title": "ამ მოწვევას ვადა გაუვიდა. მოითხოვეთ ახალი.",
         "invitations_sent_successfully": "მოწვევები წარმატებით გაიგზავნა",
         "leave_confirmation": "დარწმუნებული ხართ, რომ გსურთ სამუშაო სივრცის {workspaceName} დატოვება? თქვენ აღარ გექნებათ წვდომა ამ სამუშაო სივრცეზე. ეს მოქმედება ვერ გაუქმდება.",
         "details": {

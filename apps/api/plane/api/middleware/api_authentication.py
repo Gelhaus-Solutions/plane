@@ -43,6 +43,9 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
                 user__is_active=True,
             )
         except APIToken.DoesNotExist:
+            # Whoever holds the token of an ended session is told so, and can register again
+            if APIToken.objects.filter(token=token, agent_session__status=AgentSession.Status.ENDED).exists():
+                raise AuthenticationFailed("This agent session has ended")
             raise AuthenticationFailed("Given API token is not valid")
 
         # save api token last used

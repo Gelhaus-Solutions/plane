@@ -50,6 +50,7 @@ from plane.utils.order_queryset import ACTIVITY_ORDER_BY_ALLOWLIST, sanitize_ord
 from plane.authentication.utils.email_change import change_account_email, email_change_code_keys
 from plane.authentication.utils.host import user_ip
 from plane.bgtasks.user_deactivation_email_task import user_deactivation_email
+from plane.utils.audit import record
 from plane.utils.host import base_host
 from plane.utils.issue_visibility import without_hidden_references
 from plane.bgtasks.user_email_update_task import send_email_update_magic_code, send_email_update_confirmation
@@ -443,6 +444,7 @@ class UserEndpoint(BaseViewSet):
         user.last_logout_ip = user_ip(request=request)
         user.last_logout_time = timezone.now()
         user.save()
+        record("user.deactivated", target=user, target_label=user.email)
 
         # Send an email to the user
         user_deactivation_email.delay(base_host(request=request, is_app=True), user.id)

@@ -34,6 +34,8 @@
         "title": "Thành viên",
         "add_member": "Thêm thành viên",
         "pending_invites": "Lời mời đang chờ xử lý",
+        "invitation_expired": "Đã hết hạn",
+        "invitation_expired_title": "Lời mời này đã hết hạn. Hãy yêu cầu lời mời mới.",
         "invitations_sent_successfully": "Đã gửi lời mời thành công",
         "leave_confirmation": "Bạn có chắc chắn muốn rời khỏi không gian làm việc {workspaceName} không? Bạn sẽ không thể truy cập không gian làm việc này nữa. Hành động này không thể hoàn tác.",
         "details": {

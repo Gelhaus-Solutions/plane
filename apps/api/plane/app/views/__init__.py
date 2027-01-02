@@ -232,7 +232,7 @@ from .notification.base import (
     UserNotificationPreferenceEndpoint,
 )
 
-from .exporter.base import ExportIssuesEndpoint
+from .exporter.base import ExportIssuesDownloadEndpoint, ExportIssuesEndpoint
 
 
 from .webhook.base import (

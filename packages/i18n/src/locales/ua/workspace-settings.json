@@ -34,6 +34,8 @@
         "title": "Учасники",
         "add_member": "Додати учасника",
         "pending_invites": "Очікувані запрошення",
+        "invitation_expired": "Закінчилося",
+        "invitation_expired_title": "Термін дії запрошення закінчився. Попросіть нове.",
         "invitations_sent_successfully": "Запрошення успішно надіслано",
         "leave_confirmation": "Справді вийти з простору {workspaceName}? Ви втратите доступ. Дія незворотна.",
         "details": {

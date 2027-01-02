@@ -34,6 +34,8 @@
         "title": "Members",
         "add_member": "Add member",
         "pending_invites": "Pending invites",
+        "invitation_expired": "Expired",
+        "invitation_expired_title": "This invitation has expired. Ask for a new one.",
         "invitations_sent_successfully": "Invitations sent successfully",
         "leave_confirmation": "Are you sure you want to leave the workspace {workspaceName}? You will no longer have access to this workspace. This action cannot be undone.",
         "details": {

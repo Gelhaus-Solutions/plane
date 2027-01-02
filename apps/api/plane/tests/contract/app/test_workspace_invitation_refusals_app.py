@@ -11,10 +11,8 @@ from unittest.mock import patch
 
 import pytest
 from rest_framework import status
-from rest_framework.test import APIClient
 
-from plane.db.models import WorkspaceMember, WorkspaceMemberInvite
-from plane.tests.factories import UserFactory
+from plane.db.models import WorkspaceMemberInvite
 
 
 @pytest.mark.contract
@@ -23,19 +21,14 @@ class TestWorkspaceInvitationRefusals:
     @pytest.mark.parametrize(
         ("email", "role", "error_code"),
         [
-            pytest.param("new@plane.so", 20, 4802, id="role-above-own"),
+            pytest.param("new@plane.so", 25, 4802, id="role-above-own"),
             # The invite forms accept this address
             pytest.param("new@plane..so", 5, 4804, id="invalid-email"),
         ],
     )
-    def test_refusal_names_its_reason(self, workspace, email, role, error_code):
-        member = UserFactory()
-        WorkspaceMember.objects.create(workspace=workspace, member=member, role=15)
-        client = APIClient()
-        client.force_authenticate(user=member)
-
+    def test_refusal_names_its_reason(self, session_client, workspace, email, role, error_code):
         with patch("plane.app.views.workspace.invite.workspace_invitation.delay") as send:
-            response = client.post(
+            response = session_client.post(
                 f"/api/workspaces/{workspace.slug}/invitations/",
                 {"emails": [{"email": email, "role": role}]},
                 format="json",

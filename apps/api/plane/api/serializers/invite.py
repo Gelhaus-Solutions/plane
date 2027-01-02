@@ -10,6 +10,7 @@ from rest_framework import serializers
 # Module imports
 from plane.db.models import WorkspaceMemberInvite
 from .base import BaseSerializer
+from plane.utils.invitations import invite_expired, open_invites
 from plane.app.permissions.base import ROLE
 
 
@@ -17,6 +18,11 @@ class WorkspaceInviteSerializer(BaseSerializer):
     """
     Serializer for workspace invites.
     """
+
+    is_expired = serializers.SerializerMethodField()
+
+    def get_is_expired(self, obj) -> bool:
+        return invite_expired(obj)
 
     class Meta:
         model = WorkspaceMemberInvite
@@ -28,6 +34,7 @@ class WorkspaceInviteSerializer(BaseSerializer):
             "updated_at",
             "responded_at",
             "accepted",
+            "is_expired",
         ]
         read_only_fields = [
             "id",
@@ -54,7 +61,7 @@ class WorkspaceInviteSerializer(BaseSerializer):
         slug = self.context["slug"]
         if (
             data.get("email")
-            and WorkspaceMemberInvite.objects.filter(email=data["email"], workspace__slug=slug).exists()
+            and open_invites(WorkspaceMemberInvite.objects.filter(email=data["email"], workspace__slug=slug)).exists()
         ):
             raise serializers.ValidationError("Email already invited", code="EMAIL_ALREADY_INVITED")
         return data

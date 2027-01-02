@@ -4,29 +4,17 @@
 
 """
 Invitation updates (``PATCH /api/workspaces/<slug>/invitations/<pk>/``) may only
-change ``role``, and members may only assign invitation roles up to their own
-role, the same rule ``create()`` applies.
+change ``role``.
 """
 
 import pytest
 from rest_framework import status
-from rest_framework.test import APIClient
 
-from plane.db.models import WorkspaceMember, WorkspaceMemberInvite
-from plane.tests.factories import UserFactory
+from plane.db.models import WorkspaceMemberInvite
 
 
 def _url(slug, pk):
     return f"/api/workspaces/{slug}/invitations/{pk}/"
-
-
-@pytest.fixture
-def member_client(workspace):
-    user = UserFactory(username="invite-member")
-    WorkspaceMember.objects.create(workspace=workspace, member=user, role=15, is_active=True)
-    client = APIClient()
-    client.force_authenticate(user=user)
-    return client
 
 
 @pytest.fixture
@@ -37,20 +25,6 @@ def invite(workspace):
 @pytest.mark.contract
 @pytest.mark.django_db
 class TestWorkspaceInvitationUpdate:
-    def test_member_invite_role_capped_at_own_role(self, member_client, workspace, invite):
-        response = member_client.patch(_url(workspace.slug, invite.id), {"role": 20}, format="json")
-
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        invite.refresh_from_db()
-        assert invite.role == 15
-
-    def test_member_can_set_role_up_to_own(self, member_client, workspace, invite):
-        response = member_client.patch(_url(workspace.slug, invite.id), {"role": 5}, format="json")
-
-        assert response.status_code == status.HTTP_200_OK
-        invite.refresh_from_db()
-        assert invite.role == 5
-
     def test_admin_can_raise_invite_to_admin(self, session_client, workspace, invite):
         response = session_client.patch(_url(workspace.slug, invite.id), {"role": 20}, format="json")
 

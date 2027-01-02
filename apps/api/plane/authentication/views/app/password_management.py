@@ -35,6 +35,7 @@ from plane.authentication.adapter.error import (
     AUTHENTICATION_ERROR_CODES,
 )
 from plane.authentication.rate_limit import AuthenticationThrottle, throttle_auth_redirect
+from plane.utils.audit import record
 
 
 def generate_password_token(user):
@@ -167,6 +168,9 @@ class ResetPasswordEndpoint(View):
             user.is_password_autoset = False
             # Saved before ending access, so the old password can't open a session that outlives it
             user.save()
+            record(
+                "user.password_changed", actor=user, target=user, target_label=user.email, after={"via": "reset_link"}
+            )
             # The reset link is only sent to the account's mailbox; if this is its first proof, end the
             # access of whoever signed it up. The setup admin is exempt, as on sign-in. The account is
             # marked verified only after the cleanup, so a failed cleanup runs again on the next proof

@@ -51,6 +51,7 @@ export interface IWorkspaceMemberInvitation {
   role: TUserPermissions;
   token: string;
   invite_link: string;
+  is_expired?: boolean;
   workspace: {
     id: string;
     logo_url: string;

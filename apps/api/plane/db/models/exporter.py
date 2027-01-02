@@ -62,6 +62,11 @@ class ExporterHistory(BaseModel):
         db_table = "exporters"
         ordering = ("-created_at",)
 
+    @property
+    def download_path(self):
+        """Where the app downloads the file; the route checks that the person may still see what is in it."""
+        return f"/api/workspaces/{self.workspace.slug}/export-issues/{self.id}/download/"
+
     def __str__(self):
         """Return name of the service"""
         return f"{self.provider} <{self.workspace.name}>"
