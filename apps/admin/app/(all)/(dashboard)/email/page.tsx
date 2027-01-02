@@ -17,7 +17,10 @@ import { useInstance } from "@/hooks/store";
 // types
 import type { Route } from "./+types/page";
 // local
+import { DeliveryLog } from "./delivery-log";
 import { InstanceEmailForm } from "./email-config-form";
+import { useDeliveryLog } from "./use-delivery-log";
+import type { TStatusFilter } from "./use-delivery-log";
 
 const InstanceEmailPage = observer(function InstanceEmailPage(_props: Route.ComponentProps) {
   // store
@@ -27,6 +30,9 @@ const InstanceEmailPage = observer(function InstanceEmailPage(_props: Route.Comp
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSMTPEnabled, setIsSMTPEnabled] = useState(false);
+  const [status, setStatus] = useState<TStatusFilter>("all");
+  const [kind, setKind] = useState("");
+  const delivery = useDeliveryLog(status, kind);
 
   const handleToggle = async () => {
     if (isSMTPEnabled) {
@@ -34,6 +40,7 @@ const InstanceEmailPage = observer(function InstanceEmailPage(_props: Route.Comp
       try {
         await disableEmail();
         setIsSMTPEnabled(false);
+        await delivery.reload();
         setToast({
           title: "Email feature disabled",
           message: "Email feature has been disabled",
@@ -61,16 +68,8 @@ const InstanceEmailPage = observer(function InstanceEmailPage(_props: Route.Comp
   return (
     <PageWrapper
       header={{
-        title: "Secure emails from your own instance",
-        description: (
-          <>
-            Plane can send useful emails to you and your users from your own instance without talking to the Internet.
-            <div className="text-body-xs-regular text-tertiary">
-              Set it up below and please test your settings before you save them.&nbsp;
-              <span className="text-danger-primary">Misconfigs can lead to email bounces and errors.</span>
-            </div>
-          </>
-        ),
+        title: "Mail",
+        description: "How Plane sends mail, and whether it arrived.",
         actions: isLoading ? (
           <Skeleton>
             <Skeleton.Item width="24px" height="16px" className="rounded-full" />
@@ -86,25 +85,28 @@ const InstanceEmailPage = observer(function InstanceEmailPage(_props: Route.Comp
         ),
       }}
     >
-      {isSMTPEnabled && !isLoading && (
-        <>
-          {formattedConfig ? (
-            <InstanceEmailForm config={formattedConfig} />
+      <div className="flex flex-col gap-6">
+        {isSMTPEnabled &&
+          !isLoading &&
+          (formattedConfig ? (
+            <InstanceEmailForm config={formattedConfig} log={delivery.log} onChanged={delivery.reload} />
           ) : (
-            <Skeleton className="space-y-10">
-              <Skeleton.Item height="50px" width="75%" />
-              <Skeleton.Item height="50px" width="75%" />
-              <Skeleton.Item height="50px" width="40%" />
-              <Skeleton.Item height="50px" width="40%" />
-              <Skeleton.Item height="50px" width="20%" />
+            <Skeleton>
+              <Skeleton.Item height="260px" width="100%" />
             </Skeleton>
-          )}
-        </>
-      )}
+          ))}
+        <DeliveryLog
+          delivery={delivery}
+          status={status}
+          kind={kind}
+          onStatusChange={setStatus}
+          onKindChange={setKind}
+        />
+      </div>
     </PageWrapper>
   );
 });
 
-export const meta: Route.MetaFunction = () => [{ title: "Email Settings - God Mode" }];
+export const meta: Route.MetaFunction = () => [{ title: "Mail - God Mode" }];
 
 export default InstanceEmailPage;

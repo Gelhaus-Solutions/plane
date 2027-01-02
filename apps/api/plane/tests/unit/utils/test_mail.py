@@ -15,7 +15,7 @@ from django.core import mail
 from plane.bgtasks.email_notification_task import send_email_notification
 from plane.bgtasks.magic_link_code_task import magic_link
 from plane.db.models import EmailDelivery, EmailNotificationLog, Issue, Project, ProjectMember, State, User
-from plane.utils.mail import TransientMailError, is_transient, send_mail
+from plane.utils.mail import TransientMailError, is_transient, retry_window_seconds, send_mail, short_reason
 
 CONFIG = "plane.utils.mail.get_email_configuration"
 # host, user, password, port, tls, ssl, from
@@ -118,6 +118,28 @@ class TestRetries:
     )
     def test_classification(self, error, expected):
         assert is_transient(error) is expected
+
+
+@pytest.mark.unit
+class TestLogWording:
+    @pytest.mark.parametrize(
+        "error, expected",
+        [
+            ("SMTPRecipientsRefused: {'a@b.org': (550, b'mailbox unavailable')}", "550 mailbox unavailable"),
+            ("SMTPResponseException: (451, b'try again\\nlater')", "451 try again later"),
+            ("SMTPSenderRefused: (553, b'not allowed', 'x@b.org')", "553 not allowed"),
+            ("SMTPServerDisconnected: gone", "gone"),
+            ("ConnectionRefusedError: [Errno 111] Connection refused", "[Errno 111] Connection refused"),
+            ("No sender address: set the From address", "No sender address: set the From address"),
+            ("", ""),
+        ],
+    )
+    def test_short_reason(self, error, expected):
+        assert short_reason(error) == expected
+
+    def test_retry_window(self):
+        # 1, 2, 4, 8 and 16 minutes
+        assert retry_window_seconds() == 1860
 
 
 @pytest.mark.unit
