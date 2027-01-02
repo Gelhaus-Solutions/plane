@@ -98,6 +98,12 @@ def allow_permission(allowed_roles, level="PROJECT", creator=False, model=None):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Read by the permission catalogue spec
+        _wrapped_view.permission_rule = (
+            tuple(role.value if isinstance(role, ROLE) else role for role in allowed_roles),
+            level,
+            bool(creator and model),
+        )
         return _wrapped_view
 
     return decorator
